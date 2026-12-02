@@ -1,8 +1,8 @@
 # Lumi
 
-A Material 3 web browser for Android with a bottom address bar, gestures, tab groups and private tabs, built on GeckoView.
-
 **English** · [Русский](README.ru.md)
+
+A Material 3 web browser for Android with a bottom address bar, gestures, tab groups and private tabs, built on GeckoView.
 
 ## Install
 
