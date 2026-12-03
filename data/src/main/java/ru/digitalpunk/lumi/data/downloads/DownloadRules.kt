@@ -85,9 +85,7 @@ fun uniqueName(name: String, exists: (String) -> Boolean): String {
     return "$base-${System.currentTimeMillis()}$ext"
 }
 
-/** The ids "Clear list" removes: every entry that is not in progress. Files are never touched. */
-fun clearableIds(items: List<DownloadItem>): List<Long> = items.filter { !it.state.isActive }.map { it.id }
-
+/** Retain only in-progress entries when clearing the list, without touching downloaded files. */
 fun afterClear(items: List<DownloadItem>): List<DownloadItem> = items.filter { it.state.isActive }
 
 data class DownloadDay(val date: LocalDate, val items: List<DownloadItem>)
