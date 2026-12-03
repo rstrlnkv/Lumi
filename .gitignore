@@ -1,4 +1,4 @@
-# Internal Claude files — they live in the private Core repo, never here
+# Local agent material must not enter the product repository
 CLAUDE.md
 CLAUDE.local.md
 AGENTS.md
