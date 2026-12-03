@@ -4,26 +4,30 @@ plugins {
     alias(libs.plugins.androidx.room)
 }
 
+val jdkVersion = libs.versions.jdk.get().toInt()
+
 android {
     namespace = "ru.digitalpunk.lumi.data"
     compileSdk {
-        // GeckoView 160 requires Android API 37.2 to compile against.
-        version = release(37) { minorApiLevel = 2 }
+        version = release(libs.versions.sdkCompile.get().toInt()) {
+            minorApiLevel = libs.versions.sdkCompileMinor.get().toInt()
+        }
     }
 
     defaultConfig {
-        minSdk = 26
+        minSdk = libs.versions.sdkMin.get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        val compatibility = JavaVersion.toVersion(jdkVersion)
+        sourceCompatibility = compatibility
+        targetCompatibility = compatibility
     }
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(jdkVersion)
 }
 
 room {

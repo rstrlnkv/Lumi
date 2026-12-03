@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
+val jdkVersion = libs.versions.jdk.get().toInt()
+
 // Signing keys come from four Gradle properties kept outside the repo. Presence is checked; values are never printed.
 val signingValues = listOf("LUMI_RELEASE_STORE_FILE", "LUMI_RELEASE_STORE_PASSWORD", "LUMI_RELEASE_KEY_ALIAS", "LUMI_RELEASE_KEY_PASSWORD")
     .associateWith { providers.gradleProperty(it).orNull?.takeIf(String::isNotBlank) }
@@ -12,14 +14,15 @@ val canSign = signingValues.values.all { it != null }
 android {
     namespace = "ru.digitalpunk.lumi"
     compileSdk {
-        // GeckoView 160 requires Android API 37.2 to compile against.
-        version = release(37) { minorApiLevel = 2 }
+        version = release(libs.versions.sdkCompile.get().toInt()) {
+            minorApiLevel = libs.versions.sdkCompileMinor.get().toInt()
+        }
     }
 
     defaultConfig {
         applicationId = "ru.digitalpunk.lumi"
-        minSdk = 26
-        targetSdk = 37
+        minSdk = libs.versions.sdkMin.get().toInt()
+        targetSdk = libs.versions.sdkTarget.get().toInt()
         // From git and gradle.properties, checked in the root build script.
         versionCode = rootProject.extra["lumiVersionCode"] as Int
         versionName = rootProject.extra["lumiVersionName"] as String
@@ -32,8 +35,9 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        val compatibility = JavaVersion.toVersion(jdkVersion)
+        sourceCompatibility = compatibility
+        targetCompatibility = compatibility
     }
 
     signingConfigs {
@@ -87,7 +91,7 @@ androidComponents {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(jdkVersion)
 }
 
 aboutLibraries {

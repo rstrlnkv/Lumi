@@ -1,9 +1,9 @@
 package ru.digitalpunk.lumi.address
 
 import java.net.URLEncoder
+import ru.digitalpunk.lumi.data.search.SearchEngine
 
-/** Google's search prefix (`SearchEngine.Google.searchPrefix`): the address bar's search until the stored engine is read. */
-const val DEFAULT_SEARCH_URL = "https://www.google.com/search?q="
+val DEFAULT_SEARCH_URL = SearchEngine.Google.searchPrefix
 
 private val WEB_URL_WITH_HOST = Regex("^https?://[^/?#]", RegexOption.IGNORE_CASE)
 internal val PLAIN_HTTP_HOST = Regex("""^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+])(:\d+)?([/?#].*)?$""")
