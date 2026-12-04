@@ -113,7 +113,7 @@ class DownloadClearTest {
     private val list = DownloadState.entries.mapIndexed { i, s -> item(i.toLong(), s) }
 
     @Test fun clearKeepsQueuedAndRunning() {
-        assertEquals(listOf(2L, 3L, 4L), clearableIds(list))
+        assertEquals(listOf(0L, 1L), afterClear(list).map { it.id })
         assertEquals(listOf(DownloadState.Queued, DownloadState.Running), afterClear(list).map { it.state })
     }
 }

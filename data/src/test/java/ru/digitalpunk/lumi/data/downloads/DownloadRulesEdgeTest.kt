@@ -149,15 +149,13 @@ class DownloadMatrixTest {
 
 class ClearEdgeTest {
     @Test fun clearOfAnEmptyListAndOfAllActiveRemovesNothing() {
-        assertEquals(emptyList(), clearableIds(emptyList()))
+        assertEquals(emptyList(), afterClear(emptyList()))
         val active = listOf(entry(1, DownloadState.Queued), entry(2, DownloadState.Running))
-        assertEquals(emptyList(), clearableIds(active))
         assertEquals(active, afterClear(active))
     }
 
     @Test fun everyFinishedStateIsCleared() {
         val all = listOf(entry(7, DownloadState.Done), entry(8, DownloadState.Failed), entry(9, DownloadState.Cancelled), entry(10, DownloadState.Running))
-        assertEquals(listOf(7L, 8L, 9L), clearableIds(all))
         assertEquals(listOf(10L), afterClear(all).map { it.id })
     }
 }

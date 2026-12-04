@@ -78,7 +78,6 @@ class PrivateDownloadsTest {
         val a = store.add(item(DownloadState.Running, private = true))
         val b = store.add(item(DownloadState.Running, private = true))
         assertTrue(a.id < 0 && b.id < 0 && a.id != b.id)
-        assertTrue(isPrivateId(a.id))
     }
 
     @Test fun dropFinishedKeepsRunningEntries() = runBlocking {
