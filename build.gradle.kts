@@ -7,8 +7,7 @@ plugins {
     alias(libs.plugins.aboutlibraries) apply false
 }
 
-// The build number counts the distinct commits of origin/dev and HEAD (Core standard "versioning", rule 2, project exception: only dev for now);
-// gradle/build-number.sh makes it. Refuse at configuration time, before anything compiles, when it cannot be exact; there is no fallback number.
+// Resolve the build number during Gradle configuration. Stop before compilation if the script cannot determine it.
 fun refuse(why: String): Nothing = throw GradleException("Lumi build refused: $why")
 
 fun git(vararg args: String): Pair<Int, String> {

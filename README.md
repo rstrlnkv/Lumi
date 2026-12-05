@@ -16,8 +16,9 @@ browser if you accept Android's prompt. It does not require a Lumi account.
 
 ## Build from source
 
-Use a full Git clone with `origin/dev` and network access. The build obtains its
-build number from Git history and fetches `origin` before compiling.
+Use a full Git clone with `origin/dev` and network access. During Gradle
+configuration, Lumi fetches `origin` before determining the build number.
+If the fetch fails, the command stops before compilation, even with cached dependencies.
 
 Install JDK 21, Node.js (on `PATH`) and Android SDK Platform 37.2. Create
 `local.properties` at the repository root with `sdk.dir=<path-to-android-sdk>`.
