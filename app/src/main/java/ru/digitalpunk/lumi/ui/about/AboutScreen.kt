@@ -73,6 +73,7 @@ import ru.digitalpunk.lumi.about.installedChannel
 import ru.digitalpunk.lumi.about.showCopiedSnackbar
 
 private const val AUTHOR_URL = "https://github.com/rstrlnkv"
+private const val PROJECT_URL = "https://github.com/rstrlnkv/Lumi"
 
 /** The running app's version and build, read from the installed package (never typed into code). */
 @Composable
@@ -171,14 +172,18 @@ private fun AboutScreen(onBack: () -> Unit, onOpenUrl: (String) -> Unit, onPage:
                     .semantics(mergeDescendants = true) { contentDescription = copyLabel },
             )
             UpdateBlock(onOpenUrl)
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.about_author)) },
-                supportingContent = { Text(stringResource(R.string.about_contact)) },
-                leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
-                trailingContent = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
-                modifier = Modifier.heightIn(min = 72.dp)
-                    .clickable(onClickLabel = stringResource(R.string.cd_open_author_page), role = Role.Button) { onOpenUrl(AUTHOR_URL) },
-            )
+            AboutLinkRow(
+                title = stringResource(R.string.about_author),
+                address = stringResource(R.string.about_contact),
+                leading = { Icon(Icons.Filled.Person, contentDescription = null) },
+                action = stringResource(R.string.cd_open_author_page),
+            ) { onOpenUrl(AUTHOR_URL) }
+            AboutLinkRow(
+                title = stringResource(R.string.about_repository),
+                address = PROJECT_URL.removePrefix("https://"),
+                leading = { Icon(painterResource(R.drawable.ic_link), contentDescription = null) },
+                action = stringResource(R.string.cd_open_project_page),
+            ) { onOpenUrl(PROJECT_URL) }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             NavRow(stringResource(R.string.about_whats_new), { Icon(painterResource(R.drawable.ic_new_releases), contentDescription = null) }) { onPage("news") }
             NavRow(stringResource(R.string.about_licenses), { Icon(painterResource(R.drawable.ic_description), contentDescription = null) }) { onPage("licenses") }
@@ -192,6 +197,24 @@ private fun AboutScreen(onBack: () -> Unit, onOpenUrl: (String) -> Unit, onPage:
             )
         }
     }
+}
+
+@Composable
+private fun AboutLinkRow(
+    title: String,
+    address: String,
+    leading: @Composable () -> Unit,
+    action: String,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(address) },
+        leadingContent = leading,
+        trailingContent = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
+        modifier = Modifier.heightIn(min = 72.dp)
+            .clickable(onClickLabel = action, role = Role.Button, onClick = onClick),
+    )
 }
 
 /** The DEV badge's top sits 3 dp below the top of the name's line box, like a superscript tag. */

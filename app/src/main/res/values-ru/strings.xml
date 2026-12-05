@@ -333,6 +333,7 @@
     <string name="about_version">Версия</string>
     <string name="about_author">Ростислав Стрельников</string>
     <string name="about_contact">github.com/rstrlnkv</string>
+    <string name="about_repository">Исходный код</string>
     <string name="about_whats_new">Что нового</string>
     <string name="about_licenses">Лицензии</string>
     <string name="about_copied">Скопировано: %1$s</string>
@@ -341,6 +342,7 @@
     <string name="whats_new_empty">Здесь пока ничего нет</string>
     <string name="cd_copy_version">Версия %1$s, сборка %2$s. Копировать</string>
     <string name="cd_open_author_page">Открыть профиль на GitHub</string>
+    <string name="cd_open_project_page">Открыть репозиторий Lumi на GitHub</string>
     <string name="cd_expand">Развернуть</string>
     <string name="cd_collapse">Свернуть</string>
     <!-- Local network access (ADR 015): a site asks to reach the LAN or this device. -->
