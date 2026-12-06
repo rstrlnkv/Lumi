@@ -1,4 +1,10 @@
 [versions]
+jdk = "21"
+sdkMin = "26"
+sdkTarget = "37"
+# GeckoView 160 requires Android API 37.2 to compile against.
+sdkCompile = "37"
+sdkCompileMinor = "2"
 androidsvg = "1.4"
 kotlin = "2.4.21"
 agp = "9.5.1"

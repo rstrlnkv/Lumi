@@ -22,8 +22,6 @@ data class DownloadItem(
     val isPrivate: Boolean = false,
 )
 
-fun isPrivateId(id: Long) = id < 0
-
 fun DownloadEntity.toItem() = DownloadItem(
     id, url, fileName, mimeType, uri, site, totalBytes, doneBytes,
     DownloadState.entries.firstOrNull { it.name == state } ?: DownloadState.Failed, startedAt,

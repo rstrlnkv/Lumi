@@ -1,7 +1,6 @@
 #!/bin/bash
-# Prints the build number (Core standard "versioning", rule 2, project exception: only dev is long-lived for now, see
-# ADR 013): the count of the distinct commits of origin/dev and HEAD after a fetch, or the number in the DEV/BETA tag
-# on HEAD (a rebuild).
+# Fetches origin and prints the build number from a DEV or BETA tag on HEAD,
+# if present, or counts the distinct commits reachable from origin/dev and HEAD.
 # Run it in the project root. It refuses, with a reason on stderr and exit code 1, whenever the number cannot be exact;
 # there is no fallback number. build.gradle.kts runs it before anything compiles.
 refuse() { echo "$1" >&2; exit 1; }

@@ -1,27 +1,30 @@
-// The only module that depends on GeckoView. See docs: architecture.
 plugins {
     alias(libs.plugins.android.library)
 }
 
+val jdkVersion = libs.versions.jdk.get().toInt()
+
 android {
     namespace = "ru.digitalpunk.lumi.engine"
     compileSdk {
-        // GeckoView 160 requires Android API 37.2 to compile against.
-        version = release(37) { minorApiLevel = 2 }
+        version = release(libs.versions.sdkCompile.get().toInt()) {
+            minorApiLevel = libs.versions.sdkCompileMinor.get().toInt()
+        }
     }
 
     defaultConfig {
-        minSdk = 26
+        minSdk = libs.versions.sdkMin.get().toInt()
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        val compatibility = JavaVersion.toVersion(jdkVersion)
+        sourceCompatibility = compatibility
+        targetCompatibility = compatibility
     }
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(jdkVersion)
 }
 
 // PageEndContentScriptTest runs the extension's scripts from the source tree, so they are inputs of the unit tests.

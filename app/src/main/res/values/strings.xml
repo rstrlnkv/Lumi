@@ -310,6 +310,7 @@
     <string name="about_version">Version</string>
     <string name="about_author">Rostislav Strelnikov</string>
     <string name="about_contact">github.com/rstrlnkv</string>
+    <string name="about_repository">Source code</string>
     <string name="about_whats_new">What\'s new</string>
     <string name="about_licenses">Licenses</string>
     <string name="about_copied">Copied: %1$s</string>
@@ -318,6 +319,7 @@
     <string name="whats_new_empty">Nothing here yet</string>
     <string name="cd_copy_version">Version %1$s, build %2$s. Copy</string>
     <string name="cd_open_author_page">Open GitHub profile</string>
+    <string name="cd_open_project_page">Open the Lumi repository on GitHub</string>
     <string name="cd_expand">Expand</string>
     <string name="cd_collapse">Collapse</string>
     <!-- Local network access (ADR 015): a site asks to reach the LAN or this device. -->
