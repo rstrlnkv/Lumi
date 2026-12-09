@@ -46,9 +46,9 @@ suspend fun guarded(block: suspend () -> CheckResult): CheckResult = try {
     CheckResult.Failed
 }
 
-/** The release to announce: a newer one not announced before. */
+/** Announce a build once, including when its tag has two supported spellings. */
 fun shouldNotify(result: CheckResult, notifiedTag: String?): Release? =
-    (result as? CheckResult.Available)?.release?.takeIf { it.name != notifiedTag }
+    (result as? CheckResult.Available)?.release?.takeIf { it.tag != notifiedTag?.let(::parseTag) }
 
 /** Asks GitHub for a build newer than this one in the chosen channel; the daily job and "Check now" share it. */
 class UpdateChecker(private val settings: SettingsStore, private val notifier: UpdateNotifier) {

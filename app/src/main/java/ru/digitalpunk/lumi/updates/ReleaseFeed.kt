@@ -19,8 +19,11 @@ fun parseReleases(json: String): List<Release>? = try {
         if (item.opt("draft") == true) return@mapNotNull null
         val name = item.opt("tag_name") as? String ?: return@mapNotNull null
         val tag = parseTag(name) ?: return@mapNotNull null
-        // GitHub names are case-insensitive, and html_url spells the repository "Lumi".
-        val url = (item.opt("html_url") as? String)?.takeIf { it.equals(RELEASE_PAGE + name, ignoreCase = true) } ?: return@mapNotNull null
+        val prerelease = tag.channel != Channel.STABLE
+        if (item.has("prerelease") && item.opt("prerelease") != prerelease) return@mapNotNull null
+        val url = item.opt("html_url") as? String ?: return@mapNotNull null
+        // The repository name is case-insensitive, but the tag must match the release's ref.
+        if (!url.startsWith(RELEASE_PAGE, ignoreCase = true) || url.substring(RELEASE_PAGE.length) != name) return@mapNotNull null
         Release(tag, name, url)
     }
 } catch (_: JSONException) {
@@ -30,6 +33,8 @@ fun parseReleases(json: String): List<Release>? = try {
     null
 }
 
-/** The newest release of [channel] above the installed build, or null. */
-fun newestUpdate(releases: List<Release>, installed: ReleaseTag, channel: Channel): Release? =
-    releases.filter { channel.sees(it.tag.channel) && it.tag > installed }.maxByOrNull { it.tag }
+/** The newest release visible to [channel] that advances both precedence and any known Android build code. */
+fun newestUpdate(releases: List<Release>, installed: ReleaseTag, channel: Channel): Release? = releases.asSequence()
+    .filter { channel.sees(it.tag.channel) && it.tag > installed }
+    .filter { it.tag.build == null || installed.build == null || it.tag.build > installed.build }
+    .maxByOrNull { it.tag }
