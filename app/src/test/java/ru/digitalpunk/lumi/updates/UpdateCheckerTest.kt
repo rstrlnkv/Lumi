@@ -20,6 +20,13 @@ class UpdateCheckerTest {
     @Test fun `a release already announced is not announced again`() =
         assertNull(shouldNotify(CheckResult.Available(release), "v0.1.0.DEV.3613700"))
 
+    @Test fun `renaming a prerelease tag does not announce the same build again`() {
+        val alias = release.copy(name = "v0.1.0-alpha.3613700")
+        assertNull(shouldNotify(CheckResult.Available(alias), release.name))
+        assertNull(shouldNotify(CheckResult.Available(release), alias.name))
+        assertEquals(alias, shouldNotify(CheckResult.Available(alias), "v0.1.0-alpha.3613699"))
+    }
+
     @Test fun `no update or a failed check announces nothing`() {
         assertNull(shouldNotify(CheckResult.UpToDate, null))
         assertNull(shouldNotify(CheckResult.Failed, null))
