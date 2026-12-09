@@ -42,7 +42,7 @@ val lumiVersionName: String = run {
     val text = providers.fileContents(layout.projectDirectory.file("gradle.properties")).asText.get()
     val v = java.util.Properties().apply { load(text.reader()) }.getProperty("lumi.version")?.trim()
         ?: refuse("lumi.version is missing in gradle.properties")
-    if (!Regex("""\d+\.\d+\.\d+""").matches(v)) refuse("lumi.version '$v' is not X.Y.Z")
+    if (!Regex("""(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}""").matches(v)) refuse("lumi.version '$v' must be MAJOR.MINOR.PATCH with no leading zeroes or suffix")
     v
 }
 extra["lumiVersionCode"] = lumiVersionCode

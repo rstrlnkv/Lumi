@@ -21,8 +21,16 @@ class VersionScriptTest {
         assertTrue("else -> \"DEV\"" in script)
     }
 
-    @Test fun `the version name is plain X Y Z`() {
-        assertTrue("""Regex(""${'"'}\d+\.\d+\.\d+""${'"'})""" in script, "the version check must accept X.Y.Z only")
-        assertFalse("-dev" in script)
+    @Test fun `the version name is a canonical SemVer core`() {
+        val pattern = script.substringAfter("if (!Regex(\"\"\"", "")
+            .substringBefore("\"\"\").matches(v)", "")
+        assertTrue(pattern.isNotEmpty(), "Could not read the version validator")
+        val version = Regex(pattern)
+        for (valid in listOf("0.0.0", "0.1.2", "12.3.40")) {
+            assertTrue(version.matches(valid), valid)
+        }
+        for (invalid in listOf("01.2.3", "1.02.3", "1.2.03", "1.2", "1.2.3-dev.1", "1.2.3+4")) {
+            assertFalse(version.matches(invalid), invalid)
+        }
     }
 }
