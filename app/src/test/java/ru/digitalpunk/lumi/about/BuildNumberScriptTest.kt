@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * Project exception to rule 2 of the versioning standard (only dev is long-lived for now): the build number counts the
- * distinct commits of origin/dev and HEAD after a fetch; origin/beta and origin/main are ignored. `gradle/build-number.sh` makes it; these tests run it on temporary repositories whose "origin"
+ * distinct commits of origin/dev and HEAD after a fetch; origin/beta and origin/stable are ignored. `gradle/build-number.sh` makes it; these tests run it on temporary repositories whose "origin"
  * is a local folder, so no network is used.
  */
 class BuildNumberScriptTest {
@@ -45,7 +45,7 @@ class BuildNumberScriptTest {
         git(dir, "add", name); git(dir, "commit", "-q", "-m", name)
     }
 
-    /** origin has dev (2 commits); `work` is a clone on a branch with its own commit. `strayBranches` adds beta and main with a commit dev lacks. */
+    /** origin has dev (2 commits); `work` is a clone on a branch with its own commit. `strayBranches` adds beta and stable with a commit dev lacks. */
     private fun fixture(withDev: Boolean = true, strayBranches: Boolean = false) {
         origin.mkdirs()
         git(origin, "init", "-q", "--bare", "-b", "dev")
@@ -59,7 +59,7 @@ class BuildNumberScriptTest {
         commit(work, "c")
         if (strayBranches) {
             git(work, "checkout", "-q", "-b", "stray", "dev"); commit(work, "x")
-            git(work, "push", "-q", "origin", "stray:beta", "stray:main")
+            git(work, "push", "-q", "origin", "stray:beta", "stray:stable")
             git(work, "checkout", "-q", "feature")
         }
     }
@@ -71,12 +71,12 @@ class BuildNumberScriptTest {
         assertEquals(Triple(0, "3", ""), number()) // a, b (dev), c (HEAD)
     }
 
-    @Test fun `ignores origin beta and origin main`() {
+    @Test fun `ignores origin beta and origin stable`() {
         fixture(strayBranches = true)
-        assertEquals(Triple(0, "3", ""), number()) // x on beta and main is not counted
+        assertEquals(Triple(0, "3", ""), number()) // x on beta and stable is not counted
     }
 
-    @Test fun `does not refuse when origin has no beta and no main`() {
+    @Test fun `does not refuse when origin has no beta and no stable`() {
         fixture()
         assertEquals(0, number().first)
     }
