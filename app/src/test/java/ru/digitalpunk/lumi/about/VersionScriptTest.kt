@@ -16,7 +16,8 @@ class VersionScriptTest {
     }
 
     @Test fun `the channel comes from the branch`() {
-        assertTrue("\"main\" -> \"STABLE\"" in script)
+        assertTrue("\"stable\" -> \"STABLE\"" in script)
+        assertFalse("\"main\" -> \"STABLE\"" in script)
         assertTrue("\"beta\" -> \"BETA\"" in script)
         assertTrue("else -> \"DEV\"" in script)
     }
