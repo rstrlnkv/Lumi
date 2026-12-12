@@ -30,9 +30,9 @@ val lumiVersionCode: Int = run {
     script.standardOutput.asText.get().trim().toIntOrNull() ?: refuse("gradle/build-number.sh printed no build number")
 }
 
-// The channel comes from the branch, not the tree: a fast-forward puts the same commit on dev, beta and main once those branches exist.
+// The channel comes from the branch, not the tree: dev, beta and stable can point to the same commit.
 val lumiChannel: String = when (git("rev-parse", "--abbrev-ref", "HEAD").second) {
-    "main" -> "STABLE"
+    "stable" -> "STABLE"
     "beta" -> "BETA"
     else -> "DEV"
 }
