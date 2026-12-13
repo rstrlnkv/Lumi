@@ -294,6 +294,9 @@
     <string name="settings_section_updates">Updates</string>
     <string name="settings_updates_check">Check for updates</string>
     <string name="settings_updates_check_summary">Once a day, on GitHub</string>
+    <string name="settings_updates_notify">Update notifications</string>
+    <string name="settings_updates_notify_summary">Notify once per new build</string>
+    <string name="settings_updates_notify_blocked">Allow notifications in Android settings</string>
     <string name="settings_update_channel">Update channel</string>
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_beta">Beta</string>
@@ -305,7 +308,7 @@
     <string name="about_last_checked_never">Never</string>
     <string name="about_check_now">Check now</string>
     <string name="about_update_available">Lumi %1$s is available</string>
-    <string name="about_up_to_date">You have the latest build</string>
+    <string name="about_up_to_date">No newer build on this channel</string>
     <string name="about_check_failed">Could not check. Try again later.</string>
     <string name="about_version">Version</string>
     <string name="about_author">Rostislav Strelnikov</string>

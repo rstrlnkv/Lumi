@@ -1,7 +1,6 @@
 package ru.digitalpunk.lumi.ui.about
 
 import android.text.format.DateUtils
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -29,20 +28,18 @@ import ru.digitalpunk.lumi.about.installedChannel
 import ru.digitalpunk.lumi.ui.settings.labelRes
 import ru.digitalpunk.lumi.ui.settings.summaryRes
 import ru.digitalpunk.lumi.updates.CheckResult
-import ru.digitalpunk.lumi.updates.askUpdateNotifications
 
 /** About's update block (about-screen standard rule 4): the channel, the last successful check and "Check now". */
 @Composable
 internal fun UpdateBlock(onOpenUrl: (String) -> Unit) {
     val context = LocalContext.current
-    val activity = LocalActivity.current
     val app = context.applicationContext as LumiApplication
     val scope = rememberCoroutineScope()
     val stored by app.settings.updateChannel.collectAsStateWithLifecycle<String?>(null)
     val lastCheck by app.settings.lastUpdateCheck.collectAsStateWithLifecycle<Long?>(null)
     var checking by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<CheckResult?>(null) }
     val channel = stored?.let(Channel::of) ?: installedChannel
+    var result by remember(channel) { mutableStateOf<CheckResult?>(null) }
     ListItem(
         overlineContent = { Text(stringResource(R.string.settings_update_channel)) },
         headlineContent = { Text(stringResource(channel.labelRes())) },
@@ -58,11 +55,14 @@ internal fun UpdateBlock(onOpenUrl: (String) -> Unit) {
         leadingContent = { Icon(painterResource(R.drawable.ic_refresh), contentDescription = null) },
         trailingContent = {
             TextButton(enabled = !checking, onClick = {
-                activity?.let(::askUpdateNotifications)
                 checking = true
+                result = null
                 scope.launch {
-                    result = app.updates.check()
-                    checking = false
+                    try {
+                        result = app.updates.check()
+                    } finally {
+                        checking = false
+                    }
                 }
             }) { Text(stringResource(R.string.about_check_now)) }
         },
