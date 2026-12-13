@@ -17,8 +17,8 @@ browser if you accept Android's prompt. It does not require a Lumi account.
 ## Updates
 
 In **Settings → Updates**, choose Stable for finished releases, Beta for Beta and
-Stable, or Dev for all three channels. Daily checks and update notifications have
-separate switches. **About Lumi → Check now** also works when daily checks are off.
+Stable, or Dev for all three channels. Automatic checks and update notifications have
+separate switches. **About Lumi → Check now** also works when automatic checks are off.
 Changing channel keeps your current build and browsing data. The installed badge
 shows Dev or Beta. Stable has no badge.
 

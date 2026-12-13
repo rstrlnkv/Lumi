@@ -158,7 +158,7 @@ private fun RootPage(settings: SettingsStore, defaultBrowser: DefaultBrowser, op
         }
         SettingsGroup {
             if (isDefault) DefaultBrowserRow(onChange = defaultBrowser::request)
-            val channelName = stringResource((channel?.let(Channel::of) ?: installedChannel).labelRes())
+            val channelName = stringResource((channel?.let(Channel::subscription) ?: installedChannel).labelRes())
             CategoryRow(
                 stringResource(R.string.settings_section_updates),
                 if (updatesOn) stringResource(R.string.settings_updates_summary, channelName) else stringResource(R.string.settings_updates_off),

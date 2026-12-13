@@ -67,6 +67,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.R
+import io.github.rstrlnkv.updater.Phase
+import io.github.rstrlnkv.updater.buildDiagnostics
+import kotlinx.coroutines.flow.first
+import ru.digitalpunk.lumi.BuildConfig
+import ru.digitalpunk.lumi.LumiApplication
+import ru.digitalpunk.lumi.updates.feed
 import ru.digitalpunk.lumi.about.AppVersion
 import ru.digitalpunk.lumi.about.Channel
 import ru.digitalpunk.lumi.about.installedChannel
@@ -81,7 +87,7 @@ fun rememberAppVersion(): AppVersion {
     val context = LocalContext.current
     return remember(context) {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        AppVersion(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info), installedChannel)
+        AppVersion(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info), installedChannel, BuildConfig.BUILD_IDENTIFIER)
     }
 }
 
@@ -121,11 +127,17 @@ private fun AboutScreen(onBack: () -> Unit, onOpenUrl: (String) -> Unit, onPage:
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copied = stringResource(R.string.about_copied, version.copyText)
-    var revealed by rememberSaveable { mutableStateOf(false) }
-    val copy = {
-        revealed = true
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Lumi version", version.copyText))
-        if (showCopiedSnackbar(Build.VERSION.SDK_INT)) scope.launch { snackbar.showSnackbar(copied) }
+    val copy: () -> Unit = {
+        scope.launch {
+            val settings = (context.applicationContext as LumiApplication).settings
+            val selected = settings.updateChannel.first()?.let(Channel::subscription) ?: installedChannel
+            val details = buildDiagnostics(
+                "Lumi", version.name, version.build, Phase.valueOf(version.channel.name),
+                selected.feed(), Build.VERSION.RELEASE, Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
+            )
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Lumi version", details))
+            if (showCopiedSnackbar(Build.VERSION.SDK_INT)) snackbar.showSnackbar(copied)
+        }
         Unit
     }
     AboutScaffold(stringResource(R.string.about_title), onBack, modifier, snackbar) {
@@ -162,10 +174,10 @@ private fun AboutScreen(onBack: () -> Unit, onOpenUrl: (String) -> Unit, onPage:
                 modifier = Modifier.widthIn(max = 300.dp).padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(16.dp))
-            val copyLabel = stringResource(R.string.cd_copy_version, version.name, version.code.toString())
+            val copyLabel = stringResource(R.string.cd_copy_version, version.name, version.build)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.about_version)) },
-                supportingContent = { Text(version.shown(revealed)) },
+                supportingContent = { Text(version.name + "\n" + stringResource(R.string.about_build_number, version.build)) },
                 leadingContent = { Icon(painterResource(R.drawable.ic_tag), contentDescription = null) },
                 trailingContent = { Icon(painterResource(R.drawable.ic_content_copy), contentDescription = null) },
                 modifier = Modifier.heightIn(min = 72.dp).combinedClickable(onClick = copy, onLongClick = copy)

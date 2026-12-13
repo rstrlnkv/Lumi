@@ -30,6 +30,7 @@ import ru.digitalpunk.lumi.links.AppLinkInbox
 import ru.digitalpunk.lumi.net.GeckoHttp
 import ru.digitalpunk.lumi.net.LocalNetworkAsks
 import ru.digitalpunk.lumi.net.lnaErrorHtml
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.library.HistoryRecorder
@@ -38,6 +39,7 @@ import ru.digitalpunk.lumi.privacy.PrivatePersistence
 import ru.digitalpunk.lumi.tabs.TabPersistence
 import ru.digitalpunk.lumi.tabs.TabSnapshots
 import ru.digitalpunk.lumi.updates.UpdateChecker
+import ru.digitalpunk.lumi.about.Channel
 import ru.digitalpunk.lumi.about.installedChannel
 import ru.digitalpunk.lumi.updates.UpdateNotifier
 import ru.digitalpunk.lumi.updates.UpdateSchedule
@@ -112,13 +114,13 @@ class LumiApplication : Application() {
     /** Whether Lumi is the default browser, and the request for it; the Settings row and the start-page card share it. */
     val defaultBrowser by lazy { DefaultBrowser(this, settings, appScope) }
 
-    /** The update check against GitHub Releases: the daily job and "Check now" in About. */
+    /** The update check against GitHub Releases: the scheduled job and "Check now" in About. */
     val updates by lazy { UpdateChecker(this, settings, UpdateNotifier(this)) }
 
     private var followingUpdateSwitch = false
 
     /**
-     * The daily job follows the Settings switch, from the first activity on; not from `onCreate`, which also runs in every
+     * The scheduled job follows the Settings switch, from the first activity on; not from `onCreate`, which also runs in every
      * Gecko child process. The persisted job outlives the process; Dispatchers.Default keeps binder calls off the main thread.
      */
     fun followUpdateSwitch() {
@@ -126,7 +128,11 @@ class LumiApplication : Application() {
         followingUpdateSwitch = true
         appScope.launch(Dispatchers.Default) {
             settings.initializeUpdateChannel(installedChannel.name)
-            settings.updatesOn.distinctUntilChanged().collect { on -> runCatching { UpdateSchedule.sync(this@LumiApplication, on) } }
+            combine(settings.updatesOn, settings.updateChannel) { on, stored ->
+                on to (stored?.let(Channel::subscription) ?: installedChannel)
+            }.distinctUntilChanged().collect { (on, channel) ->
+                runCatching { UpdateSchedule.sync(this@LumiApplication, on, channel) }
+            }
         }
     }
 

@@ -14,9 +14,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.LumiApplication
-import java.util.concurrent.TimeUnit
+import ru.digitalpunk.lumi.about.Channel
 
-/** The daily update check; it never starts Gecko. */
+/** The scheduled update check; it never starts Gecko. */
 class UpdateJobService : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var running: Job? = null
@@ -46,14 +46,15 @@ class UpdateJobService : JobService() {
 object UpdateSchedule {
     const val JOB_ID = 4201
 
-    /** On: one periodic job, kept across reboots; an existing one keeps its period. Off: no job. */
-    fun sync(context: Context, on: Boolean) {
+    /** On: one periodic job, kept across reboots; reschedule when the subscription period changes. Off: no job. */
+    fun sync(context: Context, on: Boolean, channel: Channel) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (!on) return scheduler.cancel(JOB_ID)
-        if (scheduler.getPendingJob(JOB_ID) != null) return
+        val interval = channel.feed().intervalMillis()
+        if (scheduler.getPendingJob(JOB_ID)?.intervalMillis == interval) return
         scheduler.schedule(
             JobInfo.Builder(JOB_ID, ComponentName(context, UpdateJobService::class.java))
-                .setPeriodic(TimeUnit.DAYS.toMillis(1))
+                .setPeriodic(interval)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .build(),

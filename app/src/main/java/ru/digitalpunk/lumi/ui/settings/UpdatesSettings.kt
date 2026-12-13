@@ -56,7 +56,7 @@ import ru.digitalpunk.lumi.updates.askUpdateNotifications
 fun UpdatesSettings(settings: SettingsStore, scope: CoroutineScope, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val on by settings.updatesOn.collectAsStateWithLifecycle(true)
     val stored by settings.updateChannel.collectAsStateWithLifecycle(null)
-    val channel = stored?.let(Channel::of) ?: installedChannel
+    val channel = stored?.let(Channel::subscription) ?: installedChannel
     val activity = LocalActivity.current
     val context = LocalContext.current
     val notices = remember(context) { UpdateNotifier(context) }

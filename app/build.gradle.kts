@@ -1,7 +1,18 @@
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.aboutlibraries)
+}
+
+// CoreModules Updater Android 0.1.0. Pin the source for offline and standalone builds.
+val updaterPin = "d235385024cd8ab297942790c4e4d87559a68bbe47e56aabc63c1ce5c6c3877f"
+val updaterSource = providers.fileContents(layout.projectDirectory.file("src/main/java/io/github/rstrlnkv/updater/AndroidUpdatePolicy.kt")).asText.get()
+require(MessageDigest.getInstance("SHA-256")
+    .digest(updaterSource.replace("\r\n", "\n").toByteArray())
+    .joinToString("") { "%02x".format(it) } == updaterPin) {
+    "The vendored Android update policy does not match the reviewed pin."
 }
 
 val jdkVersion = libs.versions.jdk.get().toInt()
@@ -27,6 +38,9 @@ android {
         versionCode = rootProject.extra["lumiVersionCode"] as Int
         versionName = rootProject.extra["lumiVersionName"] as String
         manifestPlaceholders["distributionChannel"] = rootProject.extra["lumiChannel"] as String
+        val distributionIdentifier = rootProject.extra["lumiBuildIdentifier"] as String
+        buildConfigField("String", "BUILD_IDENTIFIER", "\"$distributionIdentifier\"")
+        manifestPlaceholders["distributionIdentifier"] = distributionIdentifier
         buildConfigField("String", "CHANNEL", "\"${rootProject.extra["lumiChannel"]}\"")
     }
 

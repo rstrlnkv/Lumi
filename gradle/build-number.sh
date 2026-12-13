@@ -9,6 +9,7 @@ refuse() { echo "$1" >&2; exit 1; }
 g() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git "$@"; }
 
 for name in GIT_DIR GIT_WORK_TREE GIT_GRAFT_FILE GIT_REPLACE_REF_BASE GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_NO_REPLACE_OBJECTS; do
+  if [ "$name" = GIT_CONFIG_COUNT ] && [ "${GIT_CONFIG_COUNT-}" = 0 ]; then continue; fi
   [ -z "${!name+x}" ] || refuse "$name is set; git must read this project's own history with no injected config"
 done
 top=$(g rev-parse --show-toplevel 2>/dev/null) || refuse "no git repository at the project root"
@@ -20,7 +21,11 @@ grafts=$(g rev-parse --path-format=absolute --git-path info/grafts) || refuse "c
 [ "$(g rev-parse --is-shallow-repository)" = "false" ] || refuse "the history is shallow, so the count would be too low"
 
 # The fetch uses the person's own git config: GitHub credentials live there.
-GIT_TERMINAL_PROMPT=0 git fetch -q --prune origin >/dev/null || refuse "git fetch origin failed; the count needs the current branches"
+# A failed explicit refspec must block stale origin/dev even for tagged HEAD.
+# Do not prune an unrelated tracking ref, touch FETCH_HEAD, or fetch tags.
+GIT_TERMINAL_PROMPT=0 git fetch -q --no-prune --no-tags --no-recurse-submodules --no-write-fetch-head \
+  --refmap= origin refs/heads/dev:refs/remotes/origin/dev >/dev/null || \
+  refuse "git fetch failed or origin/dev is missing; a current dev ref is required"
 g rev-parse --verify -q "refs/remotes/origin/dev^{commit}" >/dev/null || refuse "origin/dev is missing"
 
 # A rebuild of a DEV or BETA tag keeps the tag's number (the same commit, the same build).

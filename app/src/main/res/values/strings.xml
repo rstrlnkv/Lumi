@@ -293,7 +293,7 @@
     <string name="notification_update_text">Tap to open the release</string>
     <string name="settings_section_updates">Updates</string>
     <string name="settings_updates_check">Check for updates</string>
-    <string name="settings_updates_check_summary">Once a day, on GitHub</string>
+    <string name="settings_updates_check_summary">On GitHub every 2 hours for Dev, 6 for Beta or 24 for Stable</string>
     <string name="settings_updates_notify">Update notifications</string>
     <string name="settings_updates_notify_summary">Notify once per new build</string>
     <string name="settings_updates_notify_blocked">Allow notifications in Android settings</string>
@@ -310,6 +310,7 @@
     <string name="about_update_available">Lumi %1$s is available</string>
     <string name="about_up_to_date">No newer build on this channel</string>
     <string name="about_check_failed">Could not check. Try again later.</string>
+    <string name="about_build_number">Build %1$s</string>
     <string name="about_version">Version</string>
     <string name="about_author">Rostislav Strelnikov</string>
     <string name="about_contact">github.com/rstrlnkv</string>
@@ -345,7 +346,7 @@
     <string name="settings_privacy_summary">Data deletion, tracker protection</string>
     <string name="settings_sites">Sites</string>
     <string name="settings_sites_summary">Site data, exceptions, local network</string>
-    <string name="settings_updates_summary">Once a day · channel %1$s</string>
+    <string name="settings_updates_summary">Automatic · channel %1$s</string>
     <string name="settings_updates_off">Off</string>
     <string name="settings_card_title">Lumi is not the default browser</string>
     <string name="settings_card_body">Links from other apps will open in Lumi</string>

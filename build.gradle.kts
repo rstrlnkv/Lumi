@@ -50,11 +50,14 @@ val lumiVersionName: String = run {
 // The operator passes the current reservation for a distribution build.
 // Run the ordinary Git checks even then. The publisher independently checks
 // the reservation against the signed APK and live register before admission.
+// ANDROID_BUILD_RESERVATION_V2
+// This is an untrusted packaging projection. The issuer verifies the installed ID against the ledger.
+var distributionIdentifier = ""
 val packageBuildNumber = providers.environmentVariable("ANDROID_BUILD_RESERVATION").orNull?.let { record ->
     val parts = record.split(':')
     val source = git("rev-parse", "HEAD").second
     require(lumiBranch == lumiChannel.lowercase() && Regex("[a-f0-9]{40}").matches(source))
-    require(parts.size == 7 && parts.take(5) ==
+    require(parts.size == 8 && parts.take(5) ==
         listOf("ru.digitalpunk.lumi", lumiChannel, lumiVersionName, source, lumiVersionCode.toString())) {
         "The reservation does not match this checkout."
     }
@@ -63,8 +66,14 @@ val packageBuildNumber = providers.environmentVariable("ANDROID_BUILD_RESERVATIO
     require(code != null && parts[6] == code.toString() && code in lumiVersionCode..2_100_000_000) {
         "The reserved Android build number is invalid or below the Git count."
     }
+    val suffix = if (lumiChannel == "STABLE") "" else "[a-z]+"
+    require(Regex("(?:0|[1-9][0-9]*)(?:[0-9]{2}|M[1-9][0-9]{2,})[A-Z]+$code$suffix").matches(parts[7])) {
+        "The build identifier must contain the reserved number and the correct channel suffix."
+    }
+    distributionIdentifier = parts[7]
     code
 } ?: lumiVersionCode
 extra["lumiVersionCode"] = packageBuildNumber
 extra["lumiVersionName"] = lumiVersionName
 extra["lumiChannel"] = lumiChannel
+extra["lumiBuildIdentifier"] = distributionIdentifier
