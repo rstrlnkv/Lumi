@@ -185,8 +185,19 @@ class SettingsStore internal constructor(private val store: DataStore<Preference
         store.edit { it[UPDATES_ON] = value }
     }
 
-    /** The chosen update channel's name; null means the installed build's channel. */
+    /** Independent of the daily job and of download notifications. */
+    val updateNotifications: Flow<Boolean> = store.data.map { it.read(UPDATE_NOTIFICATIONS) ?: true }
+
+    suspend fun setUpdateNotifications(value: Boolean) {
+        store.edit { it[UPDATE_NOTIFICATIONS] = value }
+    }
+
+    /** A missing choice is initialized once, before the first automatic check. */
     val updateChannel: Flow<String?> = store.data.map { it.read(UPDATE_CHANNEL) }
+
+    suspend fun initializeUpdateChannel(installed: String) {
+        store.edit { if (it.read(UPDATE_CHANNEL) == null) it[UPDATE_CHANNEL] = installed }
+    }
 
     suspend fun setUpdateChannel(name: String) {
         store.edit { it[UPDATE_CHANNEL] = name }
@@ -221,6 +232,7 @@ class SettingsStore internal constructor(private val store: DataStore<Preference
         val FAVORITES_SEEDED = booleanPreferencesKey("favorites_seeded")
         val LNA_DENIALS_RESET = booleanPreferencesKey("lna_denials_reset")
         val UPDATES_ON = booleanPreferencesKey("updates_on")
+        val UPDATE_NOTIFICATIONS = booleanPreferencesKey("update_notifications")
         val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val NOTIFIED_UPDATE_TAG = stringPreferencesKey("notified_update_tag")

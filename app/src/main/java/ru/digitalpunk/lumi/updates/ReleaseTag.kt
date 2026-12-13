@@ -44,6 +44,7 @@ fun parseTag(tag: String): ReleaseTag? {
 
 /** The running build as a tag, or null when its version name is not plain `X.Y.Z`. */
 fun installedTag(versionName: String, channel: Channel, versionCode: Long): ReleaseTag? {
+    if (versionCode !in 1..MAX_ANDROID_VERSION_CODE) return null
     val (major, minor, patch) = VERSION.matchEntire(versionName)?.destructured ?: return null
     return ReleaseTag(major.toIntOrNull() ?: return null, minor.toIntOrNull() ?: return null, patch.toIntOrNull() ?: return null, channel, versionCode)
 }

@@ -49,6 +49,28 @@ class SettingsStoreUpdatesTest {
         assertEquals("v0.1.0.DEV.3613700", store.notifiedUpdateTag.first())
     }
 
+    @Test fun `an upgrade keeps the initial subscription and later explicit choices`() = withStore { store, _ ->
+        store.initializeUpdateChannel("DEV")
+        store.initializeUpdateChannel("STABLE")
+        assertEquals("DEV", store.updateChannel.first())
+        store.setUpdateChannel("BETA")
+        store.initializeUpdateChannel("DEV")
+        assertEquals("BETA", store.updateChannel.first())
+    }
+
+    @Test fun `silencing update notices leaves daily checks and the selected channel intact`() = withStore { store, _ ->
+        store.setUpdateChannel("BETA")
+        assertEquals(true, store.updateNotifications.first())
+        store.setUpdateNotifications(false)
+        assertEquals(true, store.updatesOn.first())
+        store.setUpdatesOn(false)
+        store.setUpdatesOn(true)
+        assertEquals(false, store.updateNotifications.first())
+        assertEquals("BETA", store.updateChannel.first())
+        store.setUpdateNotifications(true)
+        assertEquals(true, store.updateNotifications.first())
+    }
+
     @Test fun `a wrong type under a key reads as the default`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

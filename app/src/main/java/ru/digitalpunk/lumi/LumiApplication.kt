@@ -38,6 +38,7 @@ import ru.digitalpunk.lumi.privacy.PrivatePersistence
 import ru.digitalpunk.lumi.tabs.TabPersistence
 import ru.digitalpunk.lumi.tabs.TabSnapshots
 import ru.digitalpunk.lumi.updates.UpdateChecker
+import ru.digitalpunk.lumi.about.installedChannel
 import ru.digitalpunk.lumi.updates.UpdateNotifier
 import ru.digitalpunk.lumi.updates.UpdateSchedule
 
@@ -112,7 +113,7 @@ class LumiApplication : Application() {
     val defaultBrowser by lazy { DefaultBrowser(this, settings, appScope) }
 
     /** The update check against GitHub Releases: the daily job and "Check now" in About. */
-    val updates by lazy { UpdateChecker(settings, UpdateNotifier(this)) }
+    val updates by lazy { UpdateChecker(this, settings, UpdateNotifier(this)) }
 
     private var followingUpdateSwitch = false
 
@@ -124,6 +125,7 @@ class LumiApplication : Application() {
         if (followingUpdateSwitch) return
         followingUpdateSwitch = true
         appScope.launch(Dispatchers.Default) {
+            settings.initializeUpdateChannel(installedChannel.name)
             settings.updatesOn.distinctUntilChanged().collect { on -> runCatching { UpdateSchedule.sync(this@LumiApplication, on) } }
         }
     }
