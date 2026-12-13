@@ -6,6 +6,8 @@ All notable changes to Lumi are written here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 - Keep your chosen Stable, Beta or Dev channel across updates. Change it even with daily checks off, or silence update notifications separately.
 - Lumi checks the publisher signature, APK details and build number before offering a newer release on GitHub.
