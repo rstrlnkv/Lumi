@@ -58,10 +58,13 @@ class ChangelogParserTest {
         assertEquals(emptyList(), parseChangelog("hello\n- loose item\n## not a release\n"))
     }
 
-    @Test fun `the repository CHANGELOG parses with 0_1_0-dev_1 as its newest release`() {
-        val text = File("../CHANGELOG.md").readText()
-        val first = parseChangelog(text).first()
-        assertEquals("0.1.0-dev.1", first.version)
-        assertTrue(first.items.isNotEmpty())
+    @Test fun `both repository changelogs include the stable release and keep the original preview`() {
+        for (path in listOf("../CHANGELOG.md", "../CHANGELOG.ru.md")) {
+            val releases = parseChangelog(File(path).readText())
+            assertEquals(listOf("0.2.0", "0.1.0-dev.1"), releases.map { it.version }, path)
+            assertEquals(LocalDate.of(2026, 12, 13), releases.first().date, path)
+            assertEquals(LocalDate.of(2026, 11, 14), releases.last().date, path)
+            assertTrue(releases.all { it.items.isNotEmpty() }, path)
+        }
     }
 }

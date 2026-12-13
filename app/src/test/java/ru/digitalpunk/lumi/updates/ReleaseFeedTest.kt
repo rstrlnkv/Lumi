@@ -7,6 +7,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ReleaseFeedTest {
+    // These fixtures exercise tag and page syntax only. Signed offers are
+    // tested separately with their APK, revision and certificate evidence.
+    private fun parseReleases(json: String) = releaseRows(json) { release, _ -> release }
+
+    private fun newestUpdate(rows: List<Release>, installed: ReleaseTag, channel: Channel) =
+        rankedUpdates(rows, installed, channel).firstOrNull()
+
     private val base = "https://github.com/rstrlnkv/lumi/releases/tag/"
 
     private fun release(tag: String, draft: Boolean = false, url: String = base + tag, prerelease: Boolean? = null): String {
@@ -118,11 +125,11 @@ class ReleaseFeedTest {
         assertNull(newestUpdate(list, minuteNumberBuild, Channel.DEV))
     }
 
-    @Test fun `plain stable stays visible without an inferred build code`() {
+    @Test fun `a bare stable tag alone cannot prove a forward Android upgrade`() {
         val bridge = installedTag("0.1.2", Channel.DEV, 90)!!
         val stable = installedTag("0.1.2", Channel.STABLE, 91)!!
         val list = parsed(feed(release("v0.1.2", prerelease = false)))
-        assertEquals(list.single(), newestUpdate(list, bridge, Channel.STABLE))
+        assertNull(newestUpdate(list, bridge, Channel.STABLE))
         assertNull(list.single().tag.build)
         assertNull(newestUpdate(list, stable, Channel.STABLE))
     }

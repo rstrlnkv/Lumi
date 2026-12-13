@@ -6,7 +6,11 @@ All notable changes to Lumi are written here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
+- Keep your chosen Stable, Beta or Dev channel across updates. Change it even with daily checks off, or silence update notifications separately.
+- Lumi checks the publisher signature, APK details and build number before offering a newer release on GitHub.
 - Start-page tiles show a site's real icon more often, the way Safari finds it: also icons the site keeps at its
   usual address without naming them, vector (SVG) icons, and icons that only appear once you open the site.
 - A site that offers only a tiny icon gets a letter tile in the site's own colour on the start page, instead of a

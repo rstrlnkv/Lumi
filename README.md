@@ -6,13 +6,25 @@ A Material 3 web browser for Android with a bottom address bar, gestures, tab gr
 
 ## Install
 
-On an arm64 device with Android 8.0 or later, download the latest DEV APK from
+On an arm64 device with Android 8.0 or later, download a compatible APK from
 [GitHub Releases](https://github.com/rstrlnkv/Lumi/releases). To verify the download,
 compare `shasum -a 256 <downloaded-apk>` with the SHA-256 listed in its release notes.
 Open the APK on the device and follow Android's installation prompt.
 
 Lumi uses the system Downloads folder for saved files and only becomes the default
 browser if you accept Android's prompt. It does not require a Lumi account.
+
+## Updates
+
+In **Settings → Updates**, choose Stable for finished releases, Beta for Beta and
+Stable, or Dev for all three channels. Daily checks and update notifications have
+separate switches. **About Lumi → Check now** also works when daily checks are off.
+Changing channel keeps your current build and browsing data. The installed badge
+shows Dev or Beta. Stable has no badge.
+
+Lumi checks signed update records on GitHub and offers only newer compatible
+builds. Opening the release page and installing an APK are separate choices.
+The available channels depend on which builds have been published.
 
 ## Build from source
 

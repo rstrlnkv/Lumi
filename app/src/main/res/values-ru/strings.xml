@@ -317,6 +317,9 @@
     <string name="settings_section_updates">Обновления</string>
     <string name="settings_updates_check">Проверять обновления</string>
     <string name="settings_updates_check_summary">Раз в сутки, на GitHub</string>
+    <string name="settings_updates_notify">Уведомления об обновлениях</string>
+    <string name="settings_updates_notify_summary">Один раз для каждой новой сборки</string>
+    <string name="settings_updates_notify_blocked">Разрешите уведомления в настройках Android</string>
     <string name="settings_update_channel">Канал обновлений</string>
     <string name="update_channel_stable">Стабильные</string>
     <string name="update_channel_beta">Бета</string>
@@ -328,7 +331,7 @@
     <string name="about_last_checked_never">Ещё не было</string>
     <string name="about_check_now">Проверить сейчас</string>
     <string name="about_update_available">Доступна Lumi %1$s</string>
-    <string name="about_up_to_date">У вас последняя сборка</string>
+    <string name="about_up_to_date">В этом канале нет более новой сборки</string>
     <string name="about_check_failed">Не удалось проверить. Попробуйте позже.</string>
     <string name="about_version">Версия</string>
     <string name="about_author">Ростислав Стрельников</string>

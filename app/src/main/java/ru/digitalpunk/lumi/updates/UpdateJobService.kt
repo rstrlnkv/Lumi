@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -17,11 +18,13 @@ import java.util.concurrent.TimeUnit
 
 /** The daily update check; it never starts Gecko. */
 class UpdateJobService : JobService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var running: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = application as LumiApplication
-        scope.launch {
+        running?.cancel()
+        running = scope.launch {
             val retry = app.settings.updatesOn.first() && !app.updates.checkAndNotify()
             jobFinished(params, retry)
         }
@@ -29,7 +32,10 @@ class UpdateJobService : JobService() {
     }
 
     /** The system stopped the job (the network went away): try again later. */
-    override fun onStopJob(params: JobParameters): Boolean = true
+    override fun onStopJob(params: JobParameters): Boolean {
+        running?.cancel()
+        return true
+    }
 
     override fun onDestroy() {
         scope.cancel()
