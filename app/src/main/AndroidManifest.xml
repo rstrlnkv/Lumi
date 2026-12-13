@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 17 (targetSdk 37): pages reach the local network only with this; GeckoView asks for it (ADR 015). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Downloads (ADR 010): a dataSync foreground service, its notifications, and on API 26-28 the public Downloads folder. -->
@@ -32,6 +33,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Lumi">
+        <meta-data android:name="ru.digitalpunk.lumi.RELEASE_CHANNEL" android:value="${distributionChannel}" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

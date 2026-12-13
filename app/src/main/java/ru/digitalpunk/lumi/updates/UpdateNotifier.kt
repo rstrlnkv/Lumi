@@ -35,9 +35,14 @@ class UpdateNotifier(context: Context) {
     private val context = context.applicationContext
     private val manager = NotificationManagerCompat.from(this.context)
 
+    fun allowed(): Boolean = notificationsAllowed(context) && manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(CHANNEL)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+
+    fun cancel() = manager.cancel(TAG, 0)
+
     /** False when nothing was shown: no permission, or the system refused. */
     fun post(release: Release): Boolean {
-        if (!notificationsAllowed(context)) return false
+        if (!allowed()) return false
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                 .setName(context.getString(R.string.notification_channel_updates)).build(),

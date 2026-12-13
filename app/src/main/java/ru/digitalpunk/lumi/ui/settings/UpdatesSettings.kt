@@ -19,19 +19,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import ru.digitalpunk.lumi.R
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.about.Channel
 import ru.digitalpunk.lumi.about.installedChannel
 import ru.digitalpunk.lumi.data.SettingsStore
+import ru.digitalpunk.lumi.updates.UpdateNotifier
 import ru.digitalpunk.lumi.updates.askUpdateNotifications
 
 @StringRes fun Channel.labelRes(): Int = when (this) {
@@ -46,13 +51,19 @@ import ru.digitalpunk.lumi.updates.askUpdateNotifications
     Channel.DEV -> R.string.update_channel_dev_summary
 }
 
-/** S10 Updates: the daily check's switch and the channel it looks at; the channel row rests while the switch is off. */
+/** The channel also applies to manual checks when background checks are disabled. */
 @Composable
 fun UpdatesSettings(settings: SettingsStore, scope: CoroutineScope, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val on by settings.updatesOn.collectAsStateWithLifecycle(true)
     val stored by settings.updateChannel.collectAsStateWithLifecycle(null)
     val channel = stored?.let(Channel::of) ?: installedChannel
     val activity = LocalActivity.current
+    val context = LocalContext.current
+    val notices = remember(context) { UpdateNotifier(context) }
+    val notify by settings.updateNotifications.collectAsStateWithLifecycle(true)
+    var allowed by remember(notices) { mutableStateOf(notices.allowed()) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = notices.allowed() }
     var picking by rememberSaveable { mutableStateOf(false) }
     SettingsPageScaffold(stringResource(R.string.settings_section_updates), onBack, modifier) {
         SettingsGroup {
@@ -62,14 +73,29 @@ fun UpdatesSettings(settings: SettingsStore, scope: CoroutineScope, onBack: () -
                 rememberVectorPainter(Icons.Filled.Notifications),
                 Modifier.toggleable(value = on, role = Role.Switch) {
                     scope.launch { settings.setUpdatesOn(it) }
-                    if (it) activity?.let(::askUpdateNotifications)
+                    if (!it) notices.cancel()
                 },
             ) { Switch(checked = on, onCheckedChange = null) }
+            if (on) {
+                SettingsRow(
+                    stringResource(R.string.settings_updates_notify),
+                    stringResource(if (asked && !allowed) R.string.settings_updates_notify_blocked else R.string.settings_updates_notify_summary),
+                    rememberVectorPainter(Icons.Filled.Notifications),
+                    Modifier.toggleable(value = notify && allowed, role = Role.Switch) { enable ->
+                        scope.launch { settings.setUpdateNotifications(enable) }
+                        if (!enable) notices.cancel()
+                        if (enable && !notices.allowed()) {
+                            asked = true
+                            activity?.let(::askUpdateNotifications)
+                        }
+                    },
+                ) { Switch(checked = notify && allowed, onCheckedChange = null) }
+            }
             SettingsRow(
                 stringResource(R.string.settings_update_channel),
                 stringResource(channel.labelRes()) + " · " + stringResource(channel.summaryRes()),
                 rememberVectorPainter(Icons.Filled.Build),
-                Modifier.clickable(enabled = on, onClickLabel = stringResource(R.string.cd_change), role = Role.Button) { picking = true },
+                Modifier.clickable(onClickLabel = stringResource(R.string.cd_change), role = Role.Button) { picking = true },
             )
         }
     }
@@ -87,7 +113,10 @@ fun UpdatesSettings(settings: SettingsStore, scope: CoroutineScope, onBack: () -
                             leadingContent = { RadioButton(selected = option == channel, onClick = null) },
                             modifier = Modifier.selectable(selected = option == channel, role = Role.RadioButton) {
                                 picking = false
-                                scope.launch { settings.setUpdateChannel(option.name) }
+                                if (option != channel) {
+                                    notices.cancel()
+                                    scope.launch { settings.setUpdateChannel(option.name) }
+                                }
                             },
                         )
                     }

@@ -16,6 +16,16 @@ class ReleaseBuildPinsTest {
     private val numberScript = File("../gradle/build-number.sh").readText()
     private val manifest = File("src/main/AndroidManifest.xml").readText()
 
+    @Test fun distributionNumbersRequireAnExactSourceAndCannotUndercutTheGitFloor() {
+        val projection = root.substringAfter("val packageBuildNumber = ").substringBefore("\nextra[")
+        assertTrue("providers.environmentVariable(\"ANDROID_BUILD_RESERVATION\")" in projection)
+        assertTrue("git(\"rev-parse\", \"HEAD\")" in projection)
+        assertTrue("listOf(\"ru.digitalpunk.lumi\", lumiChannel, lumiVersionName, source, lumiVersionCode.toString())" in projection)
+        assertTrue("code in lumiVersionCode..2_100_000_000" in projection)
+        assertTrue("} ?: lumiVersionCode" in projection)
+        assertTrue("extra[\"lumiVersionCode\"] = packageBuildNumber" in root)
+    }
+
     @Test fun nativeLibrariesAreNotForcedIntoTheCompressedExtractedPackaging() {
         assertFalse(Regex("useLegacyPackaging\\s*=\\s*true").containsMatchIn(app))
         assertFalse(Regex("extractNativeLibs\\s*=\\s*\"?true").containsMatchIn(manifest))
