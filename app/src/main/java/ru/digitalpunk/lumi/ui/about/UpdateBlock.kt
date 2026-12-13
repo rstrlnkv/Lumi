@@ -38,7 +38,7 @@ internal fun UpdateBlock(onOpenUrl: (String) -> Unit) {
     val stored by app.settings.updateChannel.collectAsStateWithLifecycle<String?>(null)
     val lastCheck by app.settings.lastUpdateCheck.collectAsStateWithLifecycle<Long?>(null)
     var checking by remember { mutableStateOf(false) }
-    val channel = stored?.let(Channel::of) ?: installedChannel
+    val channel = stored?.let(Channel::subscription) ?: installedChannel
     var result by remember(channel) { mutableStateOf<CheckResult?>(null) }
     ListItem(
         overlineContent = { Text(stringResource(R.string.settings_update_channel)) },

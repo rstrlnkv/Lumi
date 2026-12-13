@@ -7,6 +7,9 @@ enum class Channel {
     DEV, BETA, STABLE;
 
     companion object {
+        /** A damaged preference must never opt the user into prereleases. */
+        fun subscription(name: String): Channel = entries.firstOrNull { it.name == name } ?: STABLE
+
         /** From `BuildConfig.CHANNEL`; any other name is DEV, the least promised channel. */
         fun of(name: String): Channel = entries.firstOrNull { it.name == name } ?: DEV
     }
@@ -16,11 +19,9 @@ enum class Channel {
 val installedChannel: Channel get() = Channel.of(BuildConfig.CHANNEL)
 
 /** The running app's version name, build number and channel, as the About screen shows them. */
-data class AppVersion(val name: String, val code: Long, val channel: Channel) {
-    val copyText: String get() = "$name ${channel.name} (Build $code)"
-
-    /** A STABLE build shows the plain version until the person taps it; DEV and BETA always show the build. */
-    fun shown(revealed: Boolean): String = if (channel == Channel.STABLE && !revealed) name else copyText
+data class AppVersion(val name: String, val code: Long, val channel: Channel, val identifier: String = "") {
+    val build: String get() = identifier.ifEmpty { code.toString() }
+    val copyText: String get() = "$name ${channel.name} (Build $build)"
 }
 
 /** From API 33 the system shows its own confirmation when an app copies to the clipboard. */

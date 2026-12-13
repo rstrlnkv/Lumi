@@ -33,7 +33,7 @@ class UpdateChecker(
     private val settings: SettingsStore,
     private val notifier: UpdateNotifier,
 ) {
-    private suspend fun subscription() = settings.updateChannel.first()?.let(Channel::of) ?: installedChannel
+    private suspend fun subscription() = settings.updateChannel.first()?.let(Channel::subscription) ?: installedChannel
 
     suspend fun check(): CheckResult = guarded {
         withContext(Dispatchers.IO) {

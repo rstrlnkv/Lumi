@@ -12,7 +12,7 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
-    <!-- Update check (ADR 017): the daily job survives a reboot; an APK from Downloads may be handed to the system installer. -->
+    <!-- Update check (ADR 017): the periodic job survives a reboot; an APK from Downloads may be handed to the system installer. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -34,6 +34,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Lumi">
         <meta-data android:name="ru.digitalpunk.lumi.RELEASE_CHANNEL" android:value="${distributionChannel}" />
+        <meta-data android:name="ru.digitalpunk.lumi.BUILD_IDENTIFIER" android:value="${distributionIdentifier}" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

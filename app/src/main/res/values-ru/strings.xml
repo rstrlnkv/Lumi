@@ -316,7 +316,7 @@
     <string name="notification_update_text">Нажмите, чтобы открыть релиз</string>
     <string name="settings_section_updates">Обновления</string>
     <string name="settings_updates_check">Проверять обновления</string>
-    <string name="settings_updates_check_summary">Раз в сутки, на GitHub</string>
+    <string name="settings_updates_check_summary">На GitHub каждые 2 часа для Dev, 6 часов для Beta или 24 часа для Stable</string>
     <string name="settings_updates_notify">Уведомления об обновлениях</string>
     <string name="settings_updates_notify_summary">Один раз для каждой новой сборки</string>
     <string name="settings_updates_notify_blocked">Разрешите уведомления в настройках Android</string>
@@ -333,6 +333,7 @@
     <string name="about_update_available">Доступна Lumi %1$s</string>
     <string name="about_up_to_date">В этом канале нет более новой сборки</string>
     <string name="about_check_failed">Не удалось проверить. Попробуйте позже.</string>
+    <string name="about_build_number">Сборка %1$s</string>
     <string name="about_version">Версия</string>
     <string name="about_author">Ростислав Стрельников</string>
     <string name="about_contact">github.com/rstrlnkv</string>
@@ -368,7 +369,7 @@
     <string name="settings_privacy_summary">Удаление данных, защита от трекеров</string>
     <string name="settings_sites">Сайты</string>
     <string name="settings_sites_summary">Данные сайтов, исключения, локальная сеть</string>
-    <string name="settings_updates_summary">Раз в день · канал %1$s</string>
+    <string name="settings_updates_summary">Автоматически · канал %1$s</string>
     <string name="settings_updates_off">Выключены</string>
     <string name="settings_card_title">Lumi — не браузер по умолчанию</string>
     <string name="settings_card_body">Ссылки из других приложений откроются в Lumi</string>

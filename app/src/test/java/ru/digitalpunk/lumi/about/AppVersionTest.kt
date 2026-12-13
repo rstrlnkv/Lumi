@@ -6,23 +6,22 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AppVersionTest {
+    @Test fun `unknown preferences never select a prerelease feed`() {
+        Channel.entries.forEach { assertEquals(it, Channel.subscription(it.name)) }
+        listOf("", "nightly", "stable", "RC").forEach { assertEquals(Channel.STABLE, Channel.subscription(it)) }
+    }
+
     @Test fun `the copied text is version, channel and build`() {
         assertEquals("0.1.0 DEV (Build 3613543)", AppVersion("0.1.0", 3613543, Channel.DEV).copyText)
         assertEquals("0.1.0 BETA (Build 3613543)", AppVersion("0.1.0", 3613543, Channel.BETA).copyText)
         assertEquals("0.1.0 STABLE (Build 3613543)", AppVersion("0.1.0", 3613543, Channel.STABLE).copyText)
     }
 
-    @Test fun `a stable build shows the build number only after a tap`() {
-        val stable = AppVersion("1.0.0", 3613543, Channel.STABLE)
-        assertEquals("1.0.0", stable.shown(revealed = false))
-        assertEquals("1.0.0 STABLE (Build 3613543)", stable.shown(revealed = true))
-    }
-
-    @Test fun `a dev or beta build always shows the build number`() {
-        listOf(Channel.DEV, Channel.BETA).forEach { channel ->
-            val v = AppVersion("0.1.0", 7, channel)
-            assertEquals(v.copyText, v.shown(revealed = false))
+    @Test fun `all phases show the assigned ID or the existing local number`() {
+        Channel.entries.forEach { channel ->
+            assertEquals("7", AppVersion("0.1.0", 7, channel).build)
         }
+        assertEquals("010A7", AppVersion("0.1.0", 7, Channel.STABLE, "010A7").build)
     }
 
     @Test fun `the channel name from the build is read exactly`() {

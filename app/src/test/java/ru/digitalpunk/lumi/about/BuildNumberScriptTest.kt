@@ -96,6 +96,28 @@ class BuildNumberScriptTest {
         assertEquals("4", number().second)
     }
 
+    @Test fun `counting does not prune stale refs or follow unrelated tag and branch changes`() {
+        fixture()
+        val original = git(work, "rev-parse", "HEAD")
+        git(work, "update-ref", "refs/remotes/origin/stale", original)
+        git(work, "config", "fetch.prune", "true")
+        git(work, "config", "remote.origin.prune", "true")
+        git(origin, "update-ref", "refs/heads/other", git(origin, "rev-parse", "dev"))
+        git(origin, "tag", "unrelated", "dev")
+        val fetchHead = File(work, ".git/FETCH_HEAD").apply { writeText("prior fetch") }
+        assertEquals(Triple(0, "3", ""), number())
+        assertEquals(original, git(work, "rev-parse", "refs/remotes/origin/stale"))
+        assertEquals("", git(work, "for-each-ref", "refs/remotes/origin/other", "refs/tags/unrelated"))
+        assertEquals("prior fetch", fetchHead.readText())
+    }
+
+    @Test fun `empty injected configuration is distinct from an actual override`() {
+        fixture()
+        assertEquals(Triple(0, "3", ""), number(env = mapOf("GIT_CONFIG_COUNT" to "0")))
+        assertRefused(number(env = mapOf("GIT_CONFIG_COUNT" to "1", "GIT_CONFIG_KEY_0" to "core.worktree",
+            "GIT_CONFIG_VALUE_0" to "other")), "GIT_CONFIG_COUNT")
+    }
+
     @Test fun `a rebuild of a tagged commit takes the number from the tag`() {
         fixture()
         git(work, "tag", "v0.1.0.DEV.7")
