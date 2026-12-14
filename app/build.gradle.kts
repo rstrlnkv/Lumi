@@ -15,6 +15,15 @@ require(MessageDigest.getInstance("SHA-256")
     "The vendored Android update policy does not match the reviewed pin."
 }
 
+// CoreModules Changelog Android 0.1.0. Match the reviewed reader even in standalone builds.
+val changelogPin = "55ade2ffcbaeade397621bd9f98f06569754390934efdc30bb227c1a4ed75969"
+val changelogSource = providers.fileContents(layout.projectDirectory.file("src/main/java/io/github/rstrlnkv/changelog/ChangelogReader.kt")).asText.get()
+require(MessageDigest.getInstance("SHA-256")
+    .digest(changelogSource.replace("\r\n", "\n").toByteArray())
+    .joinToString("") { "%02x".format(it) } == changelogPin) {
+    "The vendored changelog reader does not match the reviewed pin."
+}
+
 val jdkVersion = libs.versions.jdk.get().toInt()
 
 // Signing keys come from four Gradle properties kept outside the repo. Presence is checked; values are never printed.
@@ -89,19 +98,25 @@ val warnUnsignedRelease by tasks.registering {
 }
 tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach { dependsOn(warnUnsignedRelease) }
 
-// The root CHANGELOG.md ships as assets/CHANGELOG.md, the source of the About screen's "What's new".
-abstract class CopyChangelog : DefaultTask() {
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val source: RegularFileProperty
+// Localized raw resources follow Android's own language selection, including per-app overrides.
+abstract class ChangelogResources : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val english: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val russian: RegularFileProperty
     @get:OutputDirectory abstract val outDir: DirectoryProperty
-    @TaskAction fun run() { source.get().asFile.copyTo(outDir.file("CHANGELOG.md").get().asFile, overwrite = true) }
+
+    @TaskAction fun generate() {
+        english.get().asFile.copyTo(outDir.file("raw/changelog.md").get().asFile, overwrite = true)
+        russian.get().asFile.copyTo(outDir.file("raw-ru/changelog.md").get().asFile, overwrite = true)
+    }
 }
 
 androidComponents {
     onVariants { variant ->
-        val copy = tasks.register<CopyChangelog>("copyChangelog${variant.name.replaceFirstChar(Char::uppercase)}") {
-            source.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+        val copy = tasks.register<ChangelogResources>("copyChangelog${variant.name.replaceFirstChar(Char::uppercase)}") {
+            english.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+            russian.set(rootProject.layout.projectDirectory.file("CHANGELOG.ru.md"))
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyChangelog::outDir)
+        variant.sources.res?.addGeneratedSourceDirectory(copy, ChangelogResources::outDir)
     }
 }
 
@@ -116,10 +131,10 @@ aboutLibraries {
 
 // Some unit tests read the manifest, resources and Kotlin sources from the source tree, so they are inputs of the unit tests.
 tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.files("CHANGELOG.md", "CHANGELOG.ru.md")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file("src/main/AndroidManifest.xml").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/main/java").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(rootProject.file("CHANGELOG.md")).withPathSensitivity(PathSensitivity.RELATIVE)
     // ReleaseBuildPinsTest reads both build scripts.
     inputs.file("build.gradle.kts").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.file("build.gradle.kts")).withPathSensitivity(PathSensitivity.RELATIVE)
