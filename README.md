@@ -26,6 +26,11 @@ Lumi checks signed update records on GitHub and offers only newer compatible
 builds. Opening the release page and installing an APK are separate choices.
 The available channels depend on which builds have been published.
 
+On Android 10+, optional automatic APK downloads use only connections Android
+marks as unmetered. In **About Lumi**, you can cancel a download or save
+the verified APK to **Downloads** for manual installation through Android.
+Saving manually can use metered data if the APK still needs downloading.
+
 ## Build from source
 
 Use a full Git clone with `origin/dev` and network access. During Gradle

@@ -1,5 +1,6 @@
 package ru.digitalpunk.lumi.ui.settings
 
+import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import ru.digitalpunk.lumi.R
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.rstrlnkv.updater.AndroidApkCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.about.Channel
@@ -72,11 +74,26 @@ fun UpdatesSettings(settings: SettingsStore, scope: CoroutineScope, onBack: () -
                 stringResource(R.string.settings_updates_check_summary),
                 rememberVectorPainter(Icons.Filled.Notifications),
                 Modifier.toggleable(value = on, role = Role.Switch) {
-                    scope.launch { settings.setUpdatesOn(it) }
+                    scope.launch {
+                        settings.setUpdatesOn(it)
+                        if (!it) AndroidApkCache.invalidate(context)
+                    }
                     if (!it) notices.cancel()
                 },
             ) { Switch(checked = on, onCheckedChange = null) }
             if (on) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    var automatic by remember { mutableStateOf(AndroidApkCache.automatic(context)) }
+                    SettingsRow(
+                        stringResource(R.string.update_apk_auto),
+                        stringResource(R.string.update_apk_note),
+                        rememberVectorPainter(Icons.Filled.Build),
+                        Modifier.toggleable(value = automatic, role = Role.Switch) {
+                            AndroidApkCache.enable(context, it)
+                            automatic = it
+                        },
+                    ) { Switch(checked = automatic, onCheckedChange = null) }
+                }
                 SettingsRow(
                     stringResource(R.string.settings_updates_notify),
                     stringResource(if (asked && !allowed) R.string.settings_updates_notify_blocked else R.string.settings_updates_notify_summary),
@@ -115,7 +132,10 @@ fun UpdatesSettings(settings: SettingsStore, scope: CoroutineScope, onBack: () -
                                 picking = false
                                 if (option != channel) {
                                     notices.cancel()
-                                    scope.launch { settings.setUpdateChannel(option.name) }
+                                    scope.launch {
+                                        settings.setUpdateChannel(option.name)
+                                        AndroidApkCache.invalidate(context)
+                                    }
                                 }
                             },
                         )
