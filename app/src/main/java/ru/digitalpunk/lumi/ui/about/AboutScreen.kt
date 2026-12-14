@@ -106,7 +106,7 @@ fun AboutHost(onBack: () -> Unit, onOpenUrl: (String) -> Unit, modifier: Modifie
         AboutScreen(onBack, onOpenUrl, { page = it }, Modifier.fillMaxSize().then(under(page != "main")))
         if (page == "news") {
             BackHandler { page = "main" }
-            WhatsNewScreen(onBack = { page = "main" }, modifier = cover)
+            WhatsNewScreen(onBack = { page = "main" }, onOpenUrl = onOpenUrl, modifier = cover)
         }
         if (page == "licenses") {
             BackHandler { page = "main" }

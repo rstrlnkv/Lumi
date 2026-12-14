@@ -6,6 +6,10 @@ All notable changes to Lumi are written here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+- What’s new now follows the app language and groups changes by type.
+- Automatic update checks follow your selected channel. Dev checks every two hours, Beta every six hours and Stable once a day. Android may defer a check.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added
