@@ -1,6 +1,8 @@
 package ru.digitalpunk.lumi.ui.about
 
+import android.os.Build
 import android.text.format.DateUtils
+import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -20,6 +22,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.rstrlnkv.updater.AndroidApkCache
+import io.github.rstrlnkv.updater.Stage
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.LumiApplication
 import ru.digitalpunk.lumi.R
@@ -67,7 +71,12 @@ internal fun UpdateBlock(onOpenUrl: (String) -> Unit) {
             }) { Text(stringResource(R.string.about_check_now)) }
         },
     )
-    when (val r = result) {
+    val delivery by AndroidApkCache.state.collectAsStateWithLifecycle()
+    val visible = result.takeUnless {
+        (it is CheckResult.Available && it.release.apk != delivery.apk) ||
+            (it == CheckResult.UpToDate && delivery.apk != null)
+    }
+    when (val r = visible) {
         is CheckResult.Available -> ListItem(
             headlineContent = { Text(stringResource(R.string.about_update_available, r.release.tag.display)) },
             modifier = Modifier.clickable(role = Role.Button) { onOpenUrl(r.release.url) },
@@ -75,5 +84,37 @@ internal fun UpdateBlock(onOpenUrl: (String) -> Unit) {
         CheckResult.UpToDate -> ListItem(headlineContent = { Text(stringResource(R.string.about_up_to_date)) })
         CheckResult.Failed -> ListItem(headlineContent = { Text(stringResource(R.string.about_check_failed)) })
         null -> Unit
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val progress = when (delivery.stage) {
+            Stage.IDLE -> null
+            Stage.COPYING -> stringResource(R.string.update_apk_copying, Formatter.formatFileSize(context, delivery.bytes))
+            Stage.WAITING -> stringResource(R.string.update_apk_waiting)
+            Stage.READY -> stringResource(R.string.update_apk_ready, delivery.apk?.filename.orEmpty())
+            Stage.SAVED -> stringResource(R.string.update_apk_saved)
+            Stage.FAILED -> stringResource(R.string.update_apk_failed)
+        }
+        if (progress != null) ListItem(headlineContent = { Text(progress) })
+        if (delivery.stage == Stage.COPYING || delivery.stage == Stage.WAITING) {
+            TextButton(onClick = { AndroidApkCache.invalidate(context, cancel = true) }) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+        val apk = delivery.apk?.takeIf {
+            visible is CheckResult.Available || delivery.stage == Stage.READY || delivery.stage == Stage.WAITING
+        }
+        if (apk != null && !checking && delivery.stage != Stage.COPYING && delivery.stage != Stage.SAVED) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.update_apk_save)) },
+                supportingContent = { Text(stringResource(R.string.update_apk_manual)) },
+                modifier = Modifier.clickable(role = Role.Button) {
+                    scope.launch {
+                        AndroidApkCache.save(context.applicationContext, apk) {
+                            (app.updates.check() as? CheckResult.Available)?.release?.apk
+                        }
+                    }
+                },
+            )
+        }
     }
 }

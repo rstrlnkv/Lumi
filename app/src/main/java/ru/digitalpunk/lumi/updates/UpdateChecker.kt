@@ -1,6 +1,7 @@
 package ru.digitalpunk.lumi.updates
 
 import android.content.Context
+import io.github.rstrlnkv.updater.AndroidApkCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -37,8 +38,9 @@ class UpdateChecker(
 
     suspend fun check(): CheckResult = guarded {
         withContext(Dispatchers.IO) {
+            val started = AndroidApkCache.preferences
             val channel = subscription()
-            val offer = githubUpdate(context, installedChannel, channel)
+            val offer = githubUpdate(context, installedChannel, channel, started)
             if (subscription() != channel) return@withContext CheckResult.Failed
             settings.setLastUpdateCheck(System.currentTimeMillis())
             if (offer == null) CheckResult.UpToDate else CheckResult.Available(offer)
@@ -47,6 +49,7 @@ class UpdateChecker(
 
     /** Turning off automatic checks also suppresses a job already in flight. */
     suspend fun checkAndNotify(): Boolean = guarded {
+        val started = AndroidApkCache.preferences
         val result = check()
         shouldNotify(result, settings.notifiedUpdateTag.first())?.let {
             if (settings.updatesOn.first() && settings.updateNotifications.first() &&
@@ -54,6 +57,10 @@ class UpdateChecker(
             ) {
                 settings.setNotifiedUpdateTag(it.name)
             }
+        }
+        val apk = (result as? CheckResult.Available)?.release?.apk
+        if (apk != null && settings.updatesOn.first() && AndroidApkCache.automatic(context)) {
+            AndroidApkCache.prefetch(context, apk, started)
         }
         result
     } != CheckResult.Failed

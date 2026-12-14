@@ -407,4 +407,13 @@
     <string name="cd_reset_local_network">Reset answer for %1$s</string>
     <string name="local_network_empty">No sites have asked yet</string>
     <string name="menu_downloads">Downloads</string>
+    <string name="update_apk_auto">Download updates automatically</string>
+    <string name="update_apk_note">Only on networks Android marks as unmetered. Save and install the APK yourself.</string>
+    <string name="update_apk_waiting">Waiting for an unmetered connection</string>
+    <string name="update_apk_copying">Preparing APK · %1$s</string>
+    <string name="update_apk_ready">Verified APK ready · %1$s</string>
+    <string name="update_apk_saved">Open Downloads to install the APK in Android.</string>
+    <string name="update_apk_failed">Could not verify or save the APK. Check for updates again.</string>
+    <string name="update_apk_save">Save APK to Downloads</string>
+    <string name="update_apk_manual">If needed, the APK will download using the current network, even if metered.</string>
 </resources>

@@ -6,6 +6,9 @@ All notable changes to Lumi are written here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+- On Android 10 and later, you can turn on automatic downloads over unmetered connections. Save the verified APK to Downloads when you’re ready to install it.
+
 ### Changed
 - What’s new now follows the app language and groups changes by type.
 - Automatic update checks follow your selected channel. Dev checks every two hours, Beta every six hours and Stable once a day. Android may defer a check.

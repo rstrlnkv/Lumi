@@ -432,4 +432,13 @@
     <string name="cd_reset_local_network">Сбросить ответ для %1$s</string>
     <string name="local_network_empty">Сайты пока не спрашивали</string>
     <string name="menu_downloads">Загрузки</string>
+    <string name="update_apk_auto">Загружать обновления автоматически</string>
+    <string name="update_apk_note">Только если Android считает подключение безлимитным. Сохранение и установка APK вручную.</string>
+    <string name="update_apk_waiting">Ожидание безлимитного подключения</string>
+    <string name="update_apk_copying">Подготовка APK · %1$s</string>
+    <string name="update_apk_ready">APK проверен · %1$s</string>
+    <string name="update_apk_saved">Чтобы установить APK через Android, откройте «Загрузки».</string>
+    <string name="update_apk_failed">Не удалось проверить или сохранить APK. Проверьте обновления ещё раз.</string>
+    <string name="update_apk_save">Сохранить APK в «Загрузки»</string>
+    <string name="update_apk_manual">Если потребуется, APK загрузится по текущей сети, даже если она лимитная.</string>
 </resources>
