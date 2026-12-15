@@ -6,10 +6,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,7 +86,7 @@ class DefaultBrowser(private val context: Context, private val settings: Setting
         // Only without the role: the app that a plain http link goes to ("android", the chooser, when there is no default).
         @Suppress("DEPRECATION")
         val resolved = if (held != null) null else context.packageManager
-            .resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://")), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            .resolveActivity(Intent(Intent.ACTION_VIEW, "http://".toUri()), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         return isLumiDefault(held, resolved, context.packageName)
     }
 

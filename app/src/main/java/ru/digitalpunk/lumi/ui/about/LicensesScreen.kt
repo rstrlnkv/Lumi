@@ -18,7 +18,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -33,10 +33,10 @@ import ru.digitalpunk.lumi.about.parseLicenses
 /** The bundled libraries, generated at build time by the AboutLibraries plugin into res/raw. */
 @Composable
 private fun rememberLibraries(): State<List<Library>> {
-    val context = LocalContext.current
-    return produceState(emptyList()) {
+    val resources = LocalResources.current
+    return produceState(emptyList(), resources) {
         value = withContext(Dispatchers.IO) {
-            context.resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { parseLicenses(it.readText()) }
+            resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { parseLicenses(it.readText()) }
         }
     }
 }

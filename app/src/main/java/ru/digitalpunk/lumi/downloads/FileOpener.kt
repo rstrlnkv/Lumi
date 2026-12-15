@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import ru.digitalpunk.lumi.data.downloads.DownloadItem
 import java.io.File
 
@@ -15,7 +16,7 @@ object FileOpener {
 
     fun contentUri(context: Context, item: DownloadItem): Uri? {
         val stored = item.uri ?: return null
-        if (stored.startsWith("content:")) return Uri.parse(stored)
+        if (stored.startsWith("content:")) return stored.toUri()
         return runCatching { FileProvider.getUriForFile(context, "${context.packageName}.files", File(stored)) }.getOrNull()
     }
 

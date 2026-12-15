@@ -3,7 +3,7 @@ package ru.digitalpunk.lumi.links
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import ru.digitalpunk.lumi.engine.webLink
 import java.net.URISyntaxException
 
@@ -15,7 +15,7 @@ import java.net.URISyntaxException
 internal fun appIntent(link: String, ownPackage: String): Intent? {
     val intent = try {
         if (link.startsWith("intent:", ignoreCase = true)) Intent.parseUri(link, Intent.URI_INTENT_SCHEME)
-        else Intent(Intent.ACTION_VIEW, Uri.parse(link))
+        else Intent(Intent.ACTION_VIEW, link.toUri())
     } catch (e: URISyntaxException) {
         return null
     }
