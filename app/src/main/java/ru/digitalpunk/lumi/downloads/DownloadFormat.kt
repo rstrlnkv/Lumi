@@ -68,6 +68,18 @@ fun ellipsizeKeepingExtension(name: String, max: Int): String {
     return head + tail
 }
 
+internal fun canAccessDownload(item: DownloadItem, inPrivateTab: Boolean): Boolean = !item.isPrivate || inPrivateTab
+
+/** A callback captured while visible must still be allowed at the moment it runs. */
+internal fun guardedDownloadAction(visible: Boolean, allowedNow: () -> Boolean, action: () -> Unit): () -> Unit = {
+    if (visible && allowedNow()) action()
+}
+
+internal fun rowDetails(item: DownloadItem, inPrivateTab: Boolean, privateLabel: String): DownloadItem =
+    if (!canAccessDownload(item, inPrivateTab)) item.copy(fileName = privateLabel, site = "", mimeType = "", url = "", uri = null) else item
+
+internal fun deletionLabel(item: DownloadItem, privateLabel: String): String = notificationTitle(item, privateLabel)
+
 /** A private download never shows its name in a notification: the lock screen may show it. */
 fun notificationTitle(item: DownloadItem, privateTitle: String): String = if (item.isPrivate) privateTitle else item.fileName
 

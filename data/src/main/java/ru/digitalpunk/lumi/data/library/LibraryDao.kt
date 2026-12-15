@@ -68,6 +68,9 @@ interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVisits(entries: List<HistoryEntity>)
 
+    @Query("SELECT * FROM history WHERE id IN (:ids)")
+    suspend fun visitsById(ids: List<Long>): List<HistoryEntity>
+
     @Query("DELETE FROM history WHERE id IN (:ids)")
     suspend fun deleteVisits(ids: List<Long>)
 

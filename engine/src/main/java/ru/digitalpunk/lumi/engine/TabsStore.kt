@@ -150,8 +150,13 @@ internal class TabsStore {
     /** Appends stored private tabs, locked, without selecting one; a private tab opened before them is locked too. */
     fun restorePrivate(items: List<RestoredTab>) {
         val fresh = items.filter { it.id !in pages }
+        if (fresh.isNotEmpty()) {
+            list = list.copy(
+                ids = list.ids + fresh.map { it.id },
+                groupOf = list.groupOf + fresh.associate { it.id to PRIVATE_GROUP },
+            )
+        }
         fresh.forEach {
-            list = list.copy(ids = list.ids + it.id, groupOf = list.groupOf + (it.id to PRIVATE_GROUP))
             pages[it.id] = PageState(url = it.url)
             titles[it.id] = it.title
         }

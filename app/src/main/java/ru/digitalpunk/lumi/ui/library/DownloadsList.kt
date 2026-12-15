@@ -68,8 +68,12 @@ import ru.digitalpunk.lumi.data.downloads.isActive
 import ru.digitalpunk.lumi.downloads.DownloadManager
 import ru.digitalpunk.lumi.downloads.FileOpener
 import ru.digitalpunk.lumi.downloads.LineWords
+import ru.digitalpunk.lumi.downloads.canAccessDownload
+import ru.digitalpunk.lumi.downloads.deletionLabel
 import ru.digitalpunk.lumi.downloads.fileKind
+import ru.digitalpunk.lumi.downloads.guardedDownloadAction
 import ru.digitalpunk.lumi.downloads.percent
+import ru.digitalpunk.lumi.downloads.rowDetails
 import ru.digitalpunk.lumi.downloads.spokenPercent
 import ru.digitalpunk.lumi.downloads.supportingLine
 import ru.digitalpunk.lumi.ui.FileTile
@@ -97,7 +101,7 @@ fun openDownload(context: android.content.Context, item: DownloadItem, missing: 
 /** The Library's Downloads tab (spec section 4): day sections, rows per state, the item menu. [scope] outlives the screen, for Undo. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DownloadsList(downloads: DownloadManager, snackbar: SnackbarHostState, scope: CoroutineScope) {
+fun DownloadsList(downloads: DownloadManager, snackbar: SnackbarHostState, scope: CoroutineScope, inPrivateTab: Boolean) {
     val items by downloads.items.collectAsStateWithLifecycle()
     val missing by downloads.missing.collectAsStateWithLifecycle()
     LaunchedEffect(items.size) { downloads.refreshMissing() }
@@ -117,21 +121,22 @@ fun DownloadsList(downloads: DownloadManager, snackbar: SnackbarHostState, scope
         gone = stringResource(R.string.download_file_gone),
     )
     val remove = { item: DownloadItem ->
-        downloads.remove(item.id)
+        val restore = downloads.removeForUndo(item)
         scope.launch {
-            if (snackbar.showSnackbar(LumiSnackbarVisuals(resources.getString(R.string.snackbar_download_removed), undo)) == SnackbarResult.ActionPerformed) downloads.restore(item)
+            if (snackbar.showSnackbar(LumiSnackbarVisuals(resources.getString(R.string.snackbar_download_removed), undo)) == SnackbarResult.ActionPerformed) restore()
         }
         Unit
     }
     // The file goes only when the snackbar ends without Undo (or its coroutine is cancelled).
     val deleteFile = { item: DownloadItem ->
-        downloads.remove(item.id)
+        val restore = downloads.removeForUndo(item)
         scope.launch {
             var undone = false
             try {
-                undone = snackbar.showSnackbar(LumiSnackbarVisuals(resources.getString(R.string.download_deleted, item.fileName), undo)) == SnackbarResult.ActionPerformed
+                val label = deletionLabel(item, resources.getString(R.string.notification_private_download))
+                undone = snackbar.showSnackbar(LumiSnackbarVisuals(resources.getString(R.string.download_deleted, label), undo)) == SnackbarResult.ActionPerformed
             } finally {
-                if (undone) downloads.restore(item) else downloads.deleteFile(item)
+                if (undone) restore() else downloads.deleteFile(item)
             }
         }
         Unit
@@ -141,14 +146,17 @@ fun DownloadsList(downloads: DownloadManager, snackbar: SnackbarHostState, scope
             stickyHeader(key = day.date.toString()) { DayHeader(day.date, today) }
             items(day.items, key = { it.id }) { item ->
                 val gone = item.id in missing
+                val accessible = canAccessDownload(item, inPrivateTab)
+                fun guarded(action: () -> Unit) = guardedDownloadAction(accessible, { downloads.canAccess(item) }, action)
                 DownloadRow(
-                    item, gone, timeFormat.format(Date.from(Instant.ofEpochMilli(item.startedAt))), words,
-                    onOpen = { openDownload(context, item, gone, scope, snackbar) },
-                    onShare = { if (FileOpener.share(context, item) != FileOpener.Result.Started) scope.launch { snackbar.showSnackbar(resources.getString(R.string.download_file_was_deleted)) } },
+                    rowDetails(item, inPrivateTab, resources.getString(R.string.notification_private_download)),
+                    accessible, gone, timeFormat.format(Date.from(Instant.ofEpochMilli(item.startedAt))), words,
+                    onOpen = guarded { openDownload(context, item, gone, scope, snackbar) },
+                    onShare = guarded { if (FileOpener.share(context, item) != FileOpener.Result.Started) scope.launch { snackbar.showSnackbar(resources.getString(R.string.download_file_was_deleted)) } },
                     onCancel = { downloads.cancel(item.id) },
-                    onRetry = { downloads.retry(item.id) },
-                    onRemove = { remove(item) },
-                    onDelete = { deleteFile(item) },
+                    onRetry = guarded { downloads.retry(item.id) },
+                    onRemove = guarded { remove(item) },
+                    onDelete = guarded { deleteFile(item) },
                 )
             }
         }
@@ -159,6 +167,7 @@ fun DownloadsList(downloads: DownloadManager, snackbar: SnackbarHostState, scope
 @Composable
 private fun DownloadRow(
     item: DownloadItem,
+    accessible: Boolean,
     gone: Boolean,
     time: String,
     words: LineWords,
@@ -180,13 +189,13 @@ private fun DownloadRow(
         item.state == DownloadState.Done -> stringResource(R.string.cd_download_done_row, item.fileName, line)
         else -> "${item.fileName}, $line"
     } + privateLabel
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember(accessible) { mutableStateOf(false) }
     val dismiss = rememberSwipeToDismissBoxState(positionalThreshold = { it * DISMISS_FRACTION })
     LaunchedEffect(dismiss.currentValue) { if (dismiss.currentValue == SwipeToDismissBoxValue.EndToStart) onRemove() }
     SwipeToDismissBox(
         dismiss,
         enableDismissFromStartToEnd = false,
-        gesturesEnabled = !active,
+        gesturesEnabled = accessible && !active,
         backgroundContent = {
             Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(end = 24.dp),
@@ -216,6 +225,7 @@ private fun DownloadRow(
                 trailingContent = {
                     when {
                         active -> IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, stringResource(R.string.cd_download_cancel, item.fileName)) }
+                        !accessible -> Unit
                         item.state == DownloadState.Done -> IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.cd_download_more, item.fileName)) }
                         else -> IconButton(onClick = onRetry) { Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.cd_download_retry, item.fileName)) }
                     }
@@ -225,11 +235,11 @@ private fun DownloadRow(
                         contentDescription = label
                         if (active) liveRegion = LiveRegionMode.Polite
                     }
-                    .combinedClickable(enabled = !active, onLongClick = { if (item.state == DownloadState.Done) menu = true }) {
+                    .combinedClickable(enabled = accessible && !active, onLongClick = { if (item.state == DownloadState.Done) menu = true }) {
                         if (item.state == DownloadState.Done) onOpen() else onRetry()
                     },
             )
-            LumiDropdownMenu(menu, { menu = false }) {
+            LumiDropdownMenu(accessible && menu, { menu = false }) {
                 if (!gone) {
                     MenuItem(stringResource(R.string.action_open), { Icon(painterResource(R.drawable.ic_open_in_new), null) }) { menu = false; onOpen() }
                     MenuItem(stringResource(R.string.link_share), { Icon(Icons.Filled.Share, null) }) { menu = false; onShare() }

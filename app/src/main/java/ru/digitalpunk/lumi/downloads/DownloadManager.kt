@@ -8,6 +8,7 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -43,9 +44,11 @@ import ru.digitalpunk.lumi.data.downloads.sanitizeFileName
 import ru.digitalpunk.lumi.engine.BrowserEngine
 import ru.digitalpunk.lumi.engine.DownloadOffer
 import ru.digitalpunk.lumi.engine.ImageTarget
+import ru.digitalpunk.lumi.engine.isPrivate
 import ru.digitalpunk.lumi.engine.nameFromUrl
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 
 sealed interface DownloadEvent {
@@ -96,7 +99,7 @@ class DownloadManager(
 
     init {
         // Created before any download of this process: whatever is still active in Room died with an earlier process.
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val stale = repository.recoverInterrupted()
             withContext(Dispatchers.IO) { stale.forEach { storage.delete(it.uri) } }
         }
@@ -141,17 +144,23 @@ class DownloadManager(
     fun refuseImage(image: ImageTarget) = refused(imageEntry(image))
 
     private fun refused(entry: DownloadItem) {
-        scope.launch { mutableEvents.tryEmit(DownloadEvent.Failed(create(entry.copy(state = DownloadState.Failed)))) }
+        scope.launch {
+            val failure = entry.copy(state = DownloadState.Failed)
+            val item = if (entry.isPrivate) privates.refused(failure, engine.tabs.value.privateCount) else create(failure)
+            mutableEvents.tryEmit(DownloadEvent.Failed(item))
+        }
     }
 
     /** Retry and "download again": fetched again, no ask sheet. A POST or cookie-only download may fail here. */
     fun retry(id: Long) {
         val item = items.value.firstOrNull { it.id == id } ?: return
-        if (item.state.isActive || !canRetry(item)) return
+        if (!canAccess(item) || item.state.isActive || !canRetry(item)) return
         val again = item.copy(state = DownloadState.Running, doneBytes = 0, uri = null)
-        scope.launch {
-            write(again)
-            run(again) { engine.fetchForDownload(again.url, again.isPrivate) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            run(again, prepare = { write(again) }) {
+                currentCoroutineContext().ensureActive()
+                engine.fetchForDownload(again.url, again.isPrivate)
+            }
         }
     }
 
@@ -169,14 +178,25 @@ class DownloadManager(
         }
     }
 
-    fun remove(id: Long) {
-        if (id in jobs) return
-        if (items.value.firstOrNull { it.id == id }?.isPrivate == true) privates.remove(id) else scope.launch { repository.delete(id) }
+    /** Recheck at action time. A menu or snackbar may outlive the private selection. */
+    fun canAccess(item: DownloadItem): Boolean {
+        if (!item.isPrivate) return true
+        val state = engine.tabs.value
+        return canAccessDownload(item, !state.privateLocked && state.tabs.any { it.id == state.selectedId && it.isPrivate }) &&
+            privates.items.value.any { it.id == item.id }
     }
 
-    /** Undo of a remove or a delete. */
-    fun restore(item: DownloadItem) {
-        if (item.isPrivate) privates.restore(item) else scope.launch { repository.insert(item) }
+    /** Returns the undo action for this removal. Private undo expires with the private session. */
+    fun removeForUndo(item: DownloadItem): () -> Unit {
+        if (item.id in jobs) return {}
+        if (item.isPrivate) return privates.removeForUndo(item)
+        val removal = scope.launch { repository.delete(item.id) }
+        return {
+            scope.launch {
+                removal.join()
+                if (!removal.isCancelled) repository.insert(item)
+            }
+        }
     }
 
     fun deleteFile(item: DownloadItem) {
@@ -211,10 +231,20 @@ class DownloadManager(
         if (item.isPrivate) privates.update(item) else runCatching { repository.update(item) }.onFailure { Log.w(TAG, "Saving a download entry failed", it) }
     }
 
-    private suspend fun run(entry: DownloadItem, source: suspend () -> DownloadOffer) {
-        jobs[entry.id] = currentCoroutineContext().job
-        mutableActive.value = jobs.size
-        if (jobs.size == 1) ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+    private suspend fun run(entry: DownloadItem, prepare: suspend () -> Unit = {}, source: suspend () -> DownloadOffer) {
+        try {
+            jobs.runDownload(entry.id, prepare = {
+                mutableActive.value = jobs.size
+                if (jobs.size == 1) ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+                prepare()
+            }) { transfer(entry, source) }
+        } finally {
+            if (entry.id !in jobs) interrupted.remove(entry.id)
+            mutableActive.value = jobs.size
+        }
+    }
+
+    private suspend fun transfer(entry: DownloadItem, source: suspend () -> DownloadOffer) {
         mutableEvents.tryEmit(DownloadEvent.Started(entry))
         notifier.progress(entry)
         var item = entry
@@ -223,37 +253,36 @@ class DownloadManager(
             val offer = source()
             nameAndMimeAfterResponse(item.fileName, item.mimeType, offer.mimeType, mimeMap::getExtensionFromMimeType, mimeMap::getMimeTypeFromExtension)
                 .let { (name, mime) -> item = item.copy(fileName = name, mimeType = mime) }
-            val stream = offer.take() ?: throw IOException("The response is gone")
-            streams[entry.id] = stream
             if (item.totalBytes < 0) item = item.copy(totalBytes = offer.contentLength)
-            val done = withContext(Dispatchers.IO) {
-                stream.use { input ->
-                    if (!enoughSpace(storage.freeBytes(), item.totalBytes)) throw IOException(NO_SPACE)
-                    val file = storage.create(item.fileName, item.mimeType).also { target = it }
+            val done = withDownloadBody(offer) { input ->
+                streams[entry.id] = input
+                ensureActive()
+                if (!enoughSpace(storage.freeBytes(), item.totalBytes)) throw IOException(NO_SPACE)
+                val file = storage.create(item.fileName, item.mimeType).also { target = it }
+                withDownloadOutput(file.output, record = {
                     item = item.copy(uri = file.uri)
-                    // The partial file is known, so a process death can clean it up on the next start.
+                    // Record the partial file before copying so it can be cleaned up on restart.
                     if (!item.isPrivate) repository.update(item)
-                    file.output.use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        val uiGate = ProgressGate(UI_INTERVAL_MS)
-                        val notificationGate = ProgressGate(NOTIFICATION_INTERVAL_MS)
-                        var done = 0L
-                        while (true) {
-                            ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            done += read
-                            val now = SystemClock.elapsedRealtime()
-                            if (uiGate.pass(now)) progress.update { it + (entry.id to done) }
-                            if (notificationGate.pass(now)) {
-                                // A stream of unknown or lying length stops before it fills the disk.
-                                if (!enoughSpace(storage.freeBytes(), item.totalBytes - done)) throw IOException(NO_SPACE)
-                                notifier.progress(item.copy(doneBytes = done))
-                            }
+                }) { output ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    val uiGate = ProgressGate(UI_INTERVAL_MS)
+                    val notificationGate = ProgressGate(NOTIFICATION_INTERVAL_MS)
+                    var done = 0L
+                    while (true) {
+                        ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val now = SystemClock.elapsedRealtime()
+                        if (uiGate.pass(now)) progress.update { it + (entry.id to done) }
+                        if (notificationGate.pass(now)) {
+                            // A stream of unknown or lying length stops before it fills the disk.
+                            if (!enoughSpace(storage.freeBytes(), item.totalBytes - done)) throw IOException(NO_SPACE)
+                            notifier.progress(item.copy(doneBytes = done))
                         }
-                        done
                     }
+                    done
                 }
             }
             val uri = target!!.uri
@@ -263,12 +292,10 @@ class DownloadManager(
             val cancelled = (e is CancellationException || !currentCoroutineContext().isActive) && interrupted.remove(entry.id).not()
             if (!cancelled) Log.w(TAG, "A download failed: ${e.javaClass.simpleName}")
             val partial = target?.uri
-            withContext(NonCancellable + Dispatchers.IO) { storage.delete(partial) }
+            cleanupPartialDownload { storage.delete(partial) }
             item.copy(state = if (cancelled) DownloadState.Cancelled else DownloadState.Failed, uri = null)
         } finally {
             streams.remove(entry.id)
-            jobs.remove(entry.id)
-            mutableActive.value = jobs.size
         }
         withContext(NonCancellable) { finish(end) }
     }
@@ -297,5 +324,48 @@ class DownloadManager(
         const val UI_INTERVAL_MS = 250L
         const val NOTIFICATION_INTERVAL_MS = 1000L
         const val NO_SPACE = "Not enough free space"
+    }
+}
+
+/** Keep the return from IO inside the non-cancellable scope so finish can persist the terminal state. */
+internal suspend fun cleanupPartialDownload(delete: () -> Unit) {
+    withContext(NonCancellable) {
+        withContext(Dispatchers.IO) { delete() }
+    }
+}
+
+/** Claim the body only on IO. Cancellation before dispatch leaves it for discard. */
+internal suspend fun <T> withDownloadBody(offer: DownloadOffer, read: suspend CoroutineScope.(InputStream) -> T): T = try {
+    withContext(Dispatchers.IO) {
+        val stream = offer.take() ?: throw IOException("The response is gone")
+        stream.use { read(it) }
+    }
+} finally {
+    offer.discard()
+}
+
+/** The target is open already when the database write suspends. */
+internal suspend fun <T> withDownloadOutput(
+    output: OutputStream,
+    record: suspend () -> Unit,
+    copy: suspend (OutputStream) -> T,
+): T = output.use {
+    record()
+    copy(it)
+}
+
+/** Main thread only. Reserve the ID before any suspension and keep it through the terminal write. */
+internal suspend fun MutableMap<Long, Job>.runDownload(
+    id: Long,
+    prepare: suspend () -> Unit,
+    transfer: suspend () -> Unit,
+) {
+    if (id in this) return
+    this[id] = currentCoroutineContext().job
+    try {
+        prepare()
+        transfer()
+    } finally {
+        remove(id)
     }
 }

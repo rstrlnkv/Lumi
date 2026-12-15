@@ -10,8 +10,8 @@ enum class LnaKind { Network, Device }
 
 enum class LnaAnswer { Allow, Block, Dismiss }
 
-/** Requests with the same key share one sheet and one answer; [via] keeps a third-party frame's request apart. */
-data class LnaKey(val uri: String, val kind: LnaKind, val private: Boolean, val via: String?)
+/** Requests with the same key share one sheet and one answer; [LnaKey.frameOrigin] keeps a third-party frame's request apart. */
+data class LnaKey(val uri: String, val kind: LnaKind, val private: Boolean, val frameOrigin: String?)
 
 /** The sheet's content: [site] wants to do [LnaKey.kind]; [via] is a third-party frame's host when it differs. */
 data class LnaPrompt(val key: LnaKey, val site: String, val via: String?)
@@ -66,7 +66,8 @@ private fun hostOf(uri: String): String {
 internal fun lnaPrompt(uri: String, thirdPartyOrigin: String?, kind: LnaKind, private: Boolean): LnaPrompt {
     val site = hostOf(uri)
     val via = thirdPartyOrigin?.takeIf { it.isNotEmpty() }?.let(::hostOf)?.takeIf { it != site }
-    return LnaPrompt(LnaKey(uri, kind, private, via), site, via)
+    // The label omits scheme and port. Keep the actual frame origin in the decision key.
+    return LnaPrompt(LnaKey(uri, kind, private, thirdPartyOrigin?.ifEmpty { null }), site, via)
 }
 
 /** Only Gecko's ask for the Android 17 local network permission goes to the app; any other ask is refused as before. */
@@ -77,11 +78,23 @@ internal fun asksOnlyLocalNetwork(permissions: Array<String>?): Boolean =
 internal fun htmlDataUrl(html: String): String =
     "data:text/html;charset=utf-8;base64," + Base64.getEncoder().encodeToString(html.toByteArray(Charsets.UTF_8))
 
+/** Identity belongs to a single queued decision, even if its origin is requested again. */
+class LnaRequest internal constructor(val prompt: LnaPrompt) {
+    fun visible(selectedPrivate: Boolean, privateLocked: Boolean) = !prompt.key.private || (selectedPrivate && !privateLocked)
+}
+
 /** Requests waiting for an answer, merged per [LnaKey], in arrival order; [head] is the one on screen. */
 internal class LnaQueue<H> {
-    private class Entry<H>(val prompt: LnaPrompt, val waiting: MutableList<Pair<TabId, H>>)
+    private class Entry<H>(val prompt: LnaPrompt, val waiting: MutableList<Pair<TabId, H>>) {
+        val request = LnaRequest(prompt)
+    }
 
     private val entries = LinkedHashMap<LnaKey, Entry<H>>()
+
+    val current: LnaRequest? get() = entries.values.firstOrNull()?.request
+
+    fun answerCurrent(request: LnaRequest): List<H> =
+        if (request === current) answer(request.prompt.key) else emptyList()
 
     val head: LnaPrompt? get() = entries.values.firstOrNull()?.prompt
 

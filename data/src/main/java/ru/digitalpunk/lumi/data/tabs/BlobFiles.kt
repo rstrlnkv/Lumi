@@ -34,6 +34,9 @@ class BlobFiles(private val dir: File, private val extension: String, val maxByt
         return file(id).takeIf { it.isFile && it.length() <= maxBytes }?.readBytes()
     }
 
+    /** True only when the key is safe and the path is gone, including an already absent file. */
+    fun ensureAbsent(id: String): Boolean = isSafe(id) && (delete(id) || !file(id).exists())
+
     /** True when a file was there and is gone. */
     fun delete(id: String): Boolean = isSafe(id) && file(id).delete()
 

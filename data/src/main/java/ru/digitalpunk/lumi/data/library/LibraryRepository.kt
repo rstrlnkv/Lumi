@@ -2,6 +2,7 @@ package ru.digitalpunk.lumi.data.library
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import java.net.URI
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import java.util.WeakHashMap
 
 /**
  * Bookmarks and history in `tabs.db`. Writes are serialised; a failure is logged, and a call that returns a value
@@ -176,25 +178,38 @@ class LibraryRepository(
         }
     }
 
-    suspend fun deleteVisits(ids: List<Long>) {
-        write("Deleting visits", Unit) { ids.chunked(CHUNK).forEach { dao.deleteVisits(it) } }
+    /** The snackbar owns this token. Dismissed actions must not keep deleted visits alive. */
+    class VisitUndo internal constructor(internal var rows: List<HistoryEntity>)
+
+    private val pending = WeakHashMap<VisitUndo, Unit>()
+
+    suspend fun deleteVisits(ids: List<Long>): VisitUndo? = write("Deleting visits", null) {
+        // A stale swipe may arrive after a clear. Only restore rows that still existed at removal.
+        val batches = ids.chunked(CHUNK)
+        val rows = batches.flatMap { dao.visitsById(it) }
+        if (rows.isEmpty()) return@write null
+        batches.forEach { dao.deleteVisits(it) }
+        VisitUndo(rows).also { pending[it] = Unit }
     }
 
-    suspend fun restoreVisits(rows: List<HistoryEntity>) {
-        write("Restoring visits", Unit) { dao.insertVisits(rows) }
-    }
-
-    suspend fun clearHistory(range: ClearRange, zone: ZoneId) {
-        write("Clearing history", Unit) {
-            val from = clearFrom(range, Instant.ofEpochMilli(now()), zone)
-            if (from == null) {
-                dao.deleteAllVisits()
-                icons?.retainOnly(bookmarkIconHosts(dao.nodes().map { it.url }))
-            } else {
-                dao.deleteVisitsSince(from)
-            }
+    suspend fun restoreVisits(undo: VisitUndo) {
+        write("Restoring visits", Unit) {
+            if (pending.remove(undo) != null && undo.rows.isNotEmpty()) dao.insertVisits(undo.rows)
         }
     }
+
+    /** Use the request time, not the time the pending writes finally release the database. */
+    suspend fun clearHistory(range: ClearRange, zone: ZoneId, atMillis: Long = now()): Boolean =
+        write("Clearing history", false) {
+            val from = clearFrom(range, Instant.ofEpochMilli(atMillis), zone)
+            if (from == null) dao.deleteAllVisits() else dao.deleteVisitsSince(from)
+            // Share the write lock with Undo. A later icon failure cannot undo the database clear.
+            for (undo in pending.keys) {
+                undo.rows = if (from == null) emptyList() else undo.rows.filter { it.visitedAt < from }
+            }
+            if (from == null) icons?.retainOnly(bookmarkIconHosts(dao.nodes().map { it.url }))
+            true
+        }
 
     /** After the rows are written: a failure here is logged and never turns a saved change into a failed one. */
     private fun forgetIcons(before: List<String?>, after: List<String?>) {
@@ -211,6 +226,8 @@ class LibraryRepository(
         mutex.withLock {
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "$what failed", e)
                 onFailure

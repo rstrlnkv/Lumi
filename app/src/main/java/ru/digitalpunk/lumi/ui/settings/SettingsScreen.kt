@@ -47,6 +47,7 @@ import ru.digitalpunk.lumi.data.library.LibraryRepository
 import ru.digitalpunk.lumi.data.search.SearchEngine
 import ru.digitalpunk.lumi.defaultbrowser.DefaultBrowser
 import ru.digitalpunk.lumi.engine.BrowserEngine
+import ru.digitalpunk.lumi.library.HistoryRecorder
 import ru.digitalpunk.lumi.ui.about.AboutHost
 import ru.digitalpunk.lumi.ui.about.rememberAppVersion
 
@@ -59,6 +60,7 @@ import ru.digitalpunk.lumi.ui.about.rememberAppVersion
 fun SettingsScreen(
     settings: SettingsStore,
     library: LibraryRepository,
+    historyRecorder: HistoryRecorder,
     engine: BrowserEngine,
     defaultBrowser: DefaultBrowser,
     snackbar: SnackbarHostState,
@@ -108,7 +110,7 @@ fun SettingsScreen(
                 SettingsPage.Updates -> UpdatesSettings(settings, scope, back, full)
                 SettingsPage.About -> AboutHost(onBack = back, onOpenUrl = onOpenUrl, modifier = full)
                 SettingsPage.Appearance -> AppearanceSettings(settings, scope, back, full)
-                SettingsPage.Privacy -> PrivacySettings(settings, engine, library, snackbar, scope, back, full)
+                SettingsPage.Privacy -> PrivacySettings(settings, engine, historyRecorder, snackbar, scope, back, full)
                 SettingsPage.Sites -> SitesSettings(settings, engine, open, back, full)
                 SettingsPage.SiteData -> SiteDataScreen(library, engine, snackbar, scope, back, full)
                 SettingsPage.Unprotected -> UnprotectedSitesScreen(settings, engine, snackbar, scope, back, full)

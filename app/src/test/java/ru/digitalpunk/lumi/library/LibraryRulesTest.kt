@@ -3,6 +3,7 @@ package ru.digitalpunk.lumi.library
 import ru.digitalpunk.lumi.data.library.BookmarkNodeEntity
 import ru.digitalpunk.lumi.data.library.LibraryIds.FAVORITES
 import ru.digitalpunk.lumi.data.library.LibraryIds.ROOT
+import java.io.File
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.test.Test
@@ -11,6 +12,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LibraryRulesTest {
+    @Test fun restoredHistoryRowsDoNotRestoreTheCompletedSwipe() {
+        val history = File("src/main/java/ru/digitalpunk/lumi/ui/library/LibraryScreen.kt")
+            .readText().substringAfter("private fun HistoryList(")
+        assertFalse("rememberSwipeToDismissBoxState(" in history)
+        assertTrue("SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled" in history)
+    }
+
     private fun folder(id: String, parent: String = ROOT, title: String = id) =
         BookmarkNodeEntity(id, parent, BookmarkNodeEntity.FOLDER, title, null, 0, 0)
 

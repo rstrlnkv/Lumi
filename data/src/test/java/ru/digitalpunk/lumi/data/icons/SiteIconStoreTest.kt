@@ -1,6 +1,8 @@
 package ru.digitalpunk.lumi.data.icons
 
 import java.io.File
+import java.io.IOException
+import kotlin.test.assertFailsWith
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -10,6 +12,22 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SiteIconStoreTest {
+    @Test fun partialSweepReportsFailureButStillRemovesOtherOrphans() {
+        val store = SiteIconStore(dir)
+        val blocked = File(dir, "blocked.png").apply { mkdirs() }
+        File(blocked, "fixture").writeText("blocked")
+        assertTrue(store.write("keep.example", byteArrayOf(1)))
+        assertTrue(store.write("gone.example", byteArrayOf(2)))
+        assertFailsWith<IOException> { store.retainOnly(setOf("keep.example")) }
+        assertNull(store.read("gone.example"))
+        assertContentEquals(byteArrayOf(1), store.read("keep.example"))
+    }
+
+    @Test fun anExistingUnlistableStoreIsNotAnEmptyStore() {
+        dir.writeText("not a directory")
+        assertFailsWith<IOException> { SiteIconStore(dir).retainOnly(emptySet()) }
+    }
+
     private val dir = File(createTempDirectory("icons").toFile(), "icons")
 
     @Test fun theFileNameIs40HexCharactersAndPng() {

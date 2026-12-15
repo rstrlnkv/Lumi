@@ -62,24 +62,55 @@ class PrivateTabStore(
      */
     suspend fun save(tabs: List<PrivateStoredTab>): Boolean = serial {
         if (tabs.isEmpty()) {
-            files.delete(KEY)
-            true
+            clearSnapshot()
         } else {
             try {
-                val kept = tabs.filter(PrivateTabsCodec::fits)
-                    .map { t -> if ((t.sessionState?.toByteArray()?.size ?: 0) > MAX_PRIVATE_STATE_BYTES) t.copy(sessionState = null) else t }
-                    .toMutableList()
-                var plain = PrivateTabsCodec.encode(kept)
-                while (plain.size + PrivateEnvelope.OVERHEAD > maxFileBytes) {
-                    val largest = kept.indices.filter { kept[it].sessionState != null }.maxByOrNull { kept[it].sessionState!!.length } ?: break
-                    kept[largest] = kept[largest].copy(sessionState = null)
-                    plain = PrivateTabsCodec.encode(kept)
+                val plain = encodeWithinLimit(tabs)
+                if (plain == null) {
+                    // Neither an unreadable replacement nor a snapshot of closed tabs may survive.
+                    clearSnapshot()
+                    return@serial false
                 }
                 files.write(KEY, PrivateEnvelope.seal(aead, plain))
             } catch (_: Exception) {
                 false
             }
         }
+    }
+
+    /** Budget UTF-8 bytes before allocating the payload. Ties keep the original eviction order. */
+    private fun encodeWithinLimit(tabs: List<PrivateStoredTab>): ByteArray? {
+        val kept = mutableListOf<PrivateStoredTab>()
+        val states = mutableListOf<Pair<Int, Int>>()
+        var bytes = PrivateTabsCodec.HEADER_BYTES.toLong() + PrivateEnvelope.OVERHEAD
+        for (tab in tabs) {
+            bytes += PrivateTabsCodec.metadataBytes(tab) ?: continue
+            if (kept.size == PrivateTabsCodec.MAX_TABS) return null
+            val size = tab.sessionState?.toByteArray()?.size
+            if (size != null && size <= MAX_PRIVATE_STATE_BYTES) {
+                val cost = Int.SIZE_BYTES + size
+                states.add(kept.size to cost)
+                bytes += cost
+                kept.add(tab)
+            } else {
+                kept.add(if (size == null) tab else tab.copy(sessionState = null))
+            }
+        }
+        if (bytes > maxFileBytes) {
+            for ((index, cost) in states.sortedByDescending { it.second }) {
+                kept[index] = kept[index].copy(sessionState = null)
+                bytes -= cost
+                if (bytes <= maxFileBytes) break
+            }
+        }
+        return if (bytes > maxFileBytes) null else PrivateTabsCodec.encode(kept)
+    }
+
+    private fun clearSnapshot(): Boolean {
+        val cleared = files.ensureAbsent(KEY)
+        // If the filesystem refuses removal, invalidate the old ciphertext and allow another attempt.
+        if (!cleared) aead.deleteKey()
+        return cleared
     }
 
     /** Deletes the file and the key; true when a stored file was there. */

@@ -35,13 +35,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.data.icons.LetterColours
@@ -87,6 +88,7 @@ import ru.digitalpunk.lumi.data.library.children
 import ru.digitalpunk.lumi.data.library.dayKind
 import ru.digitalpunk.lumi.data.library.groupByDay
 import ru.digitalpunk.lumi.data.library.searchHistory
+import ru.digitalpunk.lumi.library.HistoryRecorder
 import ru.digitalpunk.lumi.library.LibraryBack
 import ru.digitalpunk.lumi.library.backTarget
 import ru.digitalpunk.lumi.library.disabledMoveTargets
@@ -124,6 +126,7 @@ suspend fun deleteWithUndo(library: LibraryRepository, id: String, snackbar: Sna
 @Composable
 fun LibraryScreen(
     library: LibraryRepository,
+    historyRecorder: HistoryRecorder,
     downloads: DownloadManager,
     settings: SettingsStore,
     snackbar: SnackbarHostState,
@@ -304,7 +307,7 @@ fun LibraryScreen(
                         MenuItem(stringResource(R.string.action_delete), { Icon(Icons.Filled.Delete, null) }) { dismiss(); remove() }
                     }
                 }
-                LibraryTab.Downloads -> DownloadsList(downloads, snackbar, scope)
+                LibraryTab.Downloads -> DownloadsList(downloads, snackbar, scope, inPrivateTab)
             }
         }
     }
@@ -358,13 +361,14 @@ fun LibraryScreen(
     }
     if (clearing) {
         val cleared = stringResource(R.string.history_cleared)
+        val failed = stringResource(R.string.snackbar_data_delete_failed)
         ClearHistoryDialog(
             onClear = { range ->
                 clearing = false
                 snackbar.currentSnackbarData?.dismiss()
-                scope.launch {
-                    library.clearHistory(range, ZoneId.systemDefault())
-                    snackbar.showSnackbar(LumiSnackbarVisuals(cleared))
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    val done = historyRecorder.clearHistory(range, ZoneId.systemDefault())
+                    snackbar.showSnackbar(LumiSnackbarVisuals(if (done) cleared else failed))
                 }
             },
             onDismiss = { clearing = false },
@@ -515,14 +519,18 @@ private fun HistoryList(
             stickyHeader(key = day.date.toString()) { DayHeader(day.date, today) }
             items(day.rows, key = { it.ids.first() }) { row ->
                 val remove = {
-                    val rows = all.filter { it.id in row.ids }
                     scope.launch {
-                        library.deleteVisits(row.ids)
-                        if (snackbar.showSnackbar(LumiSnackbarVisuals(removed, undo)) == SnackbarResult.ActionPerformed) library.restoreVisits(rows)
+                        val removal = library.deleteVisits(row.ids) ?: return@launch
+                        if (snackbar.showSnackbar(LumiSnackbarVisuals(removed, undo)) == SnackbarResult.ActionPerformed) {
+                            library.restoreVisits(removal)
+                        }
                     }
                     Unit
                 }
-                val dismiss = rememberSwipeToDismissBoxState(positionalThreshold = { it * DISMISS_FRACTION })
+                // Undo reuses the visit ID. A saved EndToStart state would delete the restored row again.
+                val dismiss = remember {
+                    SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold = { it * DISMISS_FRACTION })
+                }
                 LaunchedEffect(dismiss.currentValue) { if (dismiss.currentValue == SwipeToDismissBoxValue.EndToStart) remove() }
                 var menu by remember { mutableStateOf(false) }
                 SwipeToDismissBox(

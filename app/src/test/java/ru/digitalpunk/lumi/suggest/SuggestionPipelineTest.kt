@@ -14,6 +14,29 @@ import kotlin.test.assertTrue
 
 /** A fake clock whose sleeps the test releases, and a fake engine: no real time, no network. */
 class SuggestionPipelineTest {
+    @Test fun localHostsWithQueryOrFragmentNeverReachAnyProvider() = scenario {
+        val inputs = listOf("router.lan?config", "LOCALHOST#x", "db.internal.?a=1", "printer.local#job", "127.0.0.1?x")
+        for (engine in SearchEngine.entries) for (value in inputs) {
+            type(value, engine)
+            assertEquals(listOf(local(value)), next())
+            assertFalse(engineEligible(value), value)
+        }
+        assertTrue(clock.sleeps.tryReceive().isFailure)
+        assertTrue(calls.tryReceive().isFailure)
+        assertTrue(engineEligible("is this local?"))
+    }
+
+    @Test fun clearingTheQueryClearsPreviouslyReturnedRemoteRows() = scenario {
+        type("cat")
+        next()
+        releaseSleep()
+        next()
+        type("")
+        assertEquals(emptyList(), next())
+        type("ca")
+        assertEquals(listOf(local("ca")), next())
+    }
+
     private class GateClock : SuggestClock {
         val sleeps = Channel<CompletableDeferred<Unit>>(Channel.UNLIMITED)
         var expire = false

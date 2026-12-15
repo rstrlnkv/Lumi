@@ -39,28 +39,31 @@ fun reordered(nodes: List<BookmarkNodeEntity>, id: String, toIndex: Int): List<B
     }
 }
 
-/** Every node below [id] (not [id] itself), depth first. A cycle in a corrupt file stops at the first repeat. */
-private fun descendants(nodes: List<BookmarkNodeEntity>, id: String): List<BookmarkNodeEntity> {
+/** Preorder traversal with an explicit stack. A damaged cycle stops at the first repeat. */
+private fun walkTree(nodes: List<BookmarkNodeEntity>, start: String, visit: (BookmarkNodeEntity, Int) -> Unit) {
     val map = childMap(nodes)
-    val seen = hashSetOf(id)
-    val out = ArrayList<BookmarkNodeEntity>()
-    fun walk(parent: String) {
-        map[parent].orEmpty().forEach { if (seen.add(it.id)) { out += it; walk(it.id) } }
+    val seen = hashSetOf(start)
+    val stack = ArrayDeque<Pair<BookmarkNodeEntity, Int>>()
+    fun pushChildren(parent: String, depth: Int) {
+        map[parent]?.asReversed()?.forEach { stack.addLast(it to depth) }
     }
-    walk(id)
-    return out
+    pushChildren(start, 1)
+    while (stack.isNotEmpty()) {
+        val (node, depth) = stack.removeLast()
+        if (!seen.add(node.id)) continue
+        visit(node, depth)
+        if (node.isFolder) pushChildren(node.id, depth + 1)
+    }
+}
+
+private fun descendants(nodes: List<BookmarkNodeEntity>, id: String): List<BookmarkNodeEntity> = buildList {
+    walkTree(nodes, id) { node, _ -> add(node) }
 }
 
 /** The root, then every folder reachable from it, depth first in order. Bookmarks are left out. */
-fun flatten(nodes: List<BookmarkNodeEntity>): List<FolderRow> {
-    val map = childMap(nodes)
-    val seen = hashSetOf(ROOT)
-    val out = mutableListOf(FolderRow(ROOT, 0, null))
-    fun walk(parent: String, depth: Int) {
-        map[parent].orEmpty().filter { it.isFolder }.forEach { if (seen.add(it.id)) { out += FolderRow(it.id, depth, it); walk(it.id, depth + 1) } }
-    }
-    walk(ROOT, 1)
-    return out
+fun flatten(nodes: List<BookmarkNodeEntity>): List<FolderRow> = buildList {
+    add(FolderRow(ROOT, 0, null))
+    walkTree(nodes, ROOT) { node, depth -> if (node.isFolder) add(FolderRow(node.id, depth, node)) }
 }
 
 fun descendantFolderIds(nodes: List<BookmarkNodeEntity>, id: String): Set<String> =

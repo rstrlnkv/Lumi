@@ -51,7 +51,10 @@ class SuggestionPipeline(
         emitAll(
             queries.distinctUntilChanged().transformLatest { q ->
                 val typed = q.typed.trim()
-                if (typed.isEmpty()) return@transformLatest emit(emptyList())
+                if (typed.isEmpty()) {
+                    stale = emptyList()
+                    return@transformLatest emit(emptyList())
+                }
                 val rows = local(q.typed, q.pin)
                 val engine = q.engine
                 if (engine == null || !engineEligible(typed)) {
@@ -84,5 +87,5 @@ fun engineEligible(typed: String): Boolean {
     val t = typed.trim()
     if (t.isEmpty() || t.length > SearchEngine.MAX_QUERY || SCHEME.containsMatchIn(t)) return false
     if (t.any { it.isWhitespace() }) return true
-    return '/' !in t && '@' !in t && ':' !in t && !t.startsWith('[') && !PLAIN_HTTP_HOST.matches(t) && !LOCAL_NAME.containsMatchIn(t)
+    return '/' !in t && '@' !in t && ':' !in t && !t.startsWith('[') && !PLAIN_HTTP_HOST.matches(t) && !LOCAL_NAME.containsMatchIn(t.substringBefore('?').substringBefore('#'))
 }

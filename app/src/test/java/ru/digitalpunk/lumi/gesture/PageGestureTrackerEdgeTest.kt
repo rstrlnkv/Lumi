@@ -6,6 +6,23 @@ import kotlin.test.assertEquals
 
 /** Inputs the main tracker tests do not feed: out-of-order, repeated and non-finite events. */
 class PageGestureTrackerEdgeTest {
+    @Test fun interruptedPullAndLateResolutionCannotRefreshOrLeakIntoATabSwipe() {
+        tracker.down()
+        tracker.move(240f)
+        tracker.resolved(atTop)
+        tracker.end(cancelled = true)
+        tracker.resolved(atTop)
+        assertEquals("pullRelease false", events.last())
+        events.clear()
+        tracker.down()
+        tracker.move(-48f)
+        tracker.resolved(midPage)
+        tracker.end(cancelled = false)
+        assertEquals(listOf("drag -48.0", "release"), events)
+        assertEquals(BarSwipe.Axis.Horizontal, BarSwipe.lockAxis(-48f, -4f))
+        assertEquals(BarSwipe.Outcome.SpringBack, BarSwipe.outcome(-48f, -2000f, 100f, true, false, 800f))
+    }
+
     private val events = mutableListOf<String>()
     private val sink = object : PageGestureTracker.Sink {
         override fun barDrag(dy: Float) { events += "drag $dy" }

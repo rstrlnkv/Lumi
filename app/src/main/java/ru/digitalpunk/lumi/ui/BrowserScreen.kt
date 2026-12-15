@@ -13,6 +13,7 @@ import ru.digitalpunk.lumi.downloads.DownloadAsks
 import ru.digitalpunk.lumi.downloads.DownloadEvent
 import ru.digitalpunk.lumi.downloads.DownloadManager
 import ru.digitalpunk.lumi.downloads.showsDownloadSnackbar
+import ru.digitalpunk.lumi.downloads.visibleOffer
 import ru.digitalpunk.lumi.ui.library.openDownload
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -169,6 +170,7 @@ import ru.digitalpunk.lumi.startpage.navUp
 import ru.digitalpunk.lumi.startpage.reconcile
 import ru.digitalpunk.lumi.startpage.startPageVisible
 import ru.digitalpunk.lumi.ui.startpage.StartPage
+import ru.digitalpunk.lumi.library.HistoryRecorder
 import ru.digitalpunk.lumi.library.canBookmark
 import ru.digitalpunk.lumi.library.folderName
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -185,6 +187,7 @@ fun BrowserScreen(
     snapshots: TabSnapshots,
     gate: PrivateGate,
     library: LibraryRepository,
+    historyRecorder: HistoryRecorder,
     suggestClient: EngineSuggestClient,
     downloads: DownloadManager,
     downloadAsks: DownloadAsks,
@@ -254,8 +257,10 @@ fun BrowserScreen(
     // Lumi locked waits behind the lock screen. Back there gives it up and opens the grid.
     val selectedPrivate = tabsState.tabs.any { it.id == tabsState.selectedId && it.isPrivate }
     val lockShown = tabsState.privateResume && !gridOpen
+    val offers by downloadAsks.offers.collectAsStateWithLifecycle()
+    val pendingOffer = visibleOffer(offers, lockShown, tabsState.privateLocked || tabsState.privateCount == 0, selectedPrivate)
     SecureWindow(
-        needsSecureWindow(tabsState, gridOpen),
+        needsSecureWindow(tabsState, gridOpen) || pendingOffer?.inPrivateTab == true,
         darkBar = selectedPrivate && !coverOpen && !lockShown,
         navBackground = if (style == AddressBarStyle.Compact && state.hasBottomBar && !coverOpen && !lockShown) state.bottomBarColor else null,
     )
@@ -501,10 +506,11 @@ fun BrowserScreen(
     val downloadsRequested by showDownloads.collectAsStateWithLifecycle()
     LaunchedEffect(downloadsRequested) {
         if (!downloadsRequested) return@LaunchedEffect
-        showDownloads.value = false
         settings.setLibraryTab(LibraryTab.Downloads)
         editing = false
         libraryOpen = true
+        // Changing the effect key before the suspending write completes would cancel this navigation.
+        showDownloads.value = false
     }
     val libraryTab by settings.libraryTab.collectAsStateWithLifecycle(LibraryTab.Bookmarks)
     val downloadsOnScreen by rememberUpdatedState(libraryOpen && libraryTab == LibraryTab.Downloads)
@@ -515,7 +521,7 @@ fun BrowserScreen(
     LaunchedEffect(downloads) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             downloads.events.collect { event ->
-                if (!showsDownloadSnackbar(event.item, downloadLockShown)) return@collect
+                if (!showsDownloadSnackbar(event.item, downloadLockShown) || !downloads.canAccess(event.item)) return@collect
                 val name = event.item.fileName
                 val private = event.item.isPrivate
                 // A private file's name stays out of the snackbar, as it does out of the notification.
@@ -531,12 +537,12 @@ fun BrowserScreen(
                     }
                     is DownloadEvent.Finished -> launch {
                         val shown = visuals(R.string.download_finished, R.string.download_finished_private, R.string.snackbar_action_open, R.string.cd_snackbar_open_file, SnackbarDuration.Long)
-                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed) openDownload(downloadContext, event.item, false, scope, snackbar)
+                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed && downloads.canAccess(event.item)) openDownload(downloadContext, event.item, false, scope, snackbar)
                     }
                     is DownloadEvent.Failed -> launch {
                         val description = if (private) R.string.action_retry else R.string.cd_download_retry
                         val shown = visuals(R.string.download_failed_snackbar, R.string.download_failed_private, R.string.action_retry, description, SnackbarDuration.Long)
-                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed) downloads.retry(event.item.id)
+                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed && downloads.canAccess(event.item)) downloads.retry(event.item.id)
                     }
                 }
             }
@@ -556,7 +562,6 @@ fun BrowserScreen(
             }
         }
     }
-    val offers by downloadAsks.offers.collectAsStateWithLifecycle()
     val lnaPrompt by engine.lnaPrompt.collectAsStateWithLifecycle()
     val copiedText = stringResource(R.string.snackbar_link_copied)
     val imageCopiedText = stringResource(R.string.snackbar_image_address_copied)
@@ -777,7 +782,7 @@ fun BrowserScreen(
 
         if (settingsOpen) {
             SettingsScreen(
-                settings, library, engine, defaultBrowser, snackbar, scope,
+                settings, library, historyRecorder, engine, defaultBrowser, snackbar, scope,
                 onOpenUrl = { engine.newTab(url = it); settingsOpen = false },
                 onBack = { settingsOpen = false },
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) {},
@@ -786,7 +791,7 @@ fun BrowserScreen(
 
         if (libraryOpen) {
             LibraryScreen(
-                library, downloads, settings, snackbar, scope, selectedPrivate, startFolder,
+                library, historyRecorder, downloads, settings, snackbar, scope, selectedPrivate, startFolder,
                 onOpen = { url ->
                     engine.load(url)
                     libraryOpen = false
@@ -819,17 +824,21 @@ fun BrowserScreen(
         shownAppLink?.let { link -> AppLinkDialog(link.url, onOpen = { openAppLink(link) }, onDismiss = { appLink = null }) }
 
         // A private file is never asked about over the private lock screen.
-        offers.firstOrNull()?.takeIf { !lockShown }?.let { offer ->
+        pendingOffer?.let { offer ->
             val name = remember(offer) { downloads.fileName(offer.url, offer.suggestedName, offer.mimeType) }
             DownloadAskSheet(offer, name, onDownload = { downloadAsks.confirm(offer) }, onCancel = { downloadAsks.cancel(offer) })
         }
 
         // Nothing about a private site shows while the private tabs are locked: its request ends unanswered (ADR 015).
-        lnaPrompt?.let { prompt ->
-            if (prompt.key.private && tabsState.privateLocked) {
-                LaunchedEffect(prompt) { engine.answerLna(prompt.key, LnaAnswer.Dismiss) }
+        lnaPrompt?.let { request ->
+            if (!request.visible(selectedPrivate, tabsState.privateLocked)) {
+                LaunchedEffect(request) { engine.answerLna(request, LnaAnswer.Dismiss) }
             } else {
-                LnaSheet(prompt, Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { expandedPx.toDp() })) { engine.answerLna(prompt.key, it) }
+                androidx.compose.runtime.key(request) {
+                    LnaSheet(request.prompt, Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { expandedPx.toDp() })) {
+                        engine.answerLna(request, it)
+                    }
+                }
             }
         }
 

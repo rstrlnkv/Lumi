@@ -12,11 +12,21 @@ data class PrivateStoredTab(val id: String, val url: String, val title: String, 
 /** The plaintext: `int version | int count | per tab: str id, str url, str title, bool hasState, [str state]`; a str is an int length and UTF-8. */
 internal object PrivateTabsCodec {
     private const val VERSION = 1
-    private const val MAX_TABS = 10_000
+    const val MAX_TABS = 10_000
     private const val MAX_FIELD_BYTES = 2 * 1024 * 1024
 
-    /** Whether [decode] can read [tab]'s URL and title back. */
-    fun fits(tab: PrivateStoredTab) = listOf(tab.url, tab.title).all { it.toByteArray(Charsets.UTF_8).size <= MAX_FIELD_BYTES }
+    /** Three length-prefixed fields and the state flag, excluding the optional state itself. */
+    fun metadataBytes(tab: PrivateStoredTab): Int? {
+        var bytes = 3 * Int.SIZE_BYTES + 1
+        for (text in listOf(tab.id, tab.url, tab.title)) {
+            val size = text.toByteArray().size
+            if (size > MAX_FIELD_BYTES) return null
+            bytes += size
+        }
+        return bytes
+    }
+
+    const val HEADER_BYTES = 2 * Int.SIZE_BYTES
 
     fun encode(tabs: List<PrivateStoredTab>): ByteArray {
         val bytes = ByteArrayOutputStream()

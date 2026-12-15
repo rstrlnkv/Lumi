@@ -37,22 +37,23 @@ class TabRepository(
 ) {
     private val mutex = Mutex()
 
+    // Preserve call order even if the IO dispatcher starts a newer flush first.
+    private suspend fun <T> serial(block: suspend () -> T): T = mutex.withLock { withContext(io) { block() } }
+
     /** Null when nothing is stored or reading failed; the caller then starts with one empty tab. */
-    suspend fun load(): StoredTabs? = withContext(io) {
-        mutex.withLock {
-            try {
-                val rows = dao.tabs()
-                if (rows.isEmpty()) return@withLock null
-                StoredTabs(
-                    rows.map { StoredTab(it.id, it.url, it.title, stateFiles.read(it.id)?.decodeToString(), stateChanged = false, groupId = it.groupId) },
-                    dao.selectedTabId(),
-                    dao.groups().map { StoredGroup(it.id, it.name) },
-                    dao.currentGroupId(),
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "Loading tabs failed", e)
-                null
-            }
+    suspend fun load(): StoredTabs? = serial {
+        try {
+            val rows = dao.tabs()
+            if (rows.isEmpty()) return@serial null
+            StoredTabs(
+                rows.map { StoredTab(it.id, it.url, it.title, stateFiles.read(it.id)?.decodeToString(), stateChanged = false, groupId = it.groupId) },
+                dao.selectedTabId(),
+                dao.groups().map { StoredGroup(it.id, it.name) },
+                dao.currentGroupId(),
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Loading tabs failed", e)
+            null
         }
     }
 
@@ -62,36 +63,38 @@ class TabRepository(
         selectedId: String?,
         groups: List<StoredGroup> = emptyList(),
         currentGroupId: String? = null,
-    ): Boolean = withContext(io) {
-        mutex.withLock {
-            try {
-                val stamps = dao.tabs().associate { it.id to it.lastActiveAt }
-                dao.replaceAll(
-                    tabs.mapIndexed { i, t ->
-                        val stamp = if (t.id == selectedId) now() else stamps[t.id] ?: 0L
-                        TabEntity(t.id, i, t.url, t.title, stamp, t.groupId)
-                    },
-                    groups.mapIndexed { i, g -> TabGroupEntity(g.id, g.name, i) },
-                    selectedId,
-                    currentGroupId,
-                )
-                var allWritten = true
-                tabs.filter { it.stateChanged }.forEach { t ->
-                    val state = t.sessionState
-                    if (state == null) {
-                        stateFiles.delete(t.id)
-                    } else {
-                        val bytes = state.encodeToByteArray()
-                        // Over the limit is dropped on purpose; any other refusal is a failure to retry.
-                        if (!stateFiles.write(t.id, bytes) && bytes.size <= stateFiles.maxBytes) allWritten = false
+    ): Boolean = serial {
+        try {
+            val previous = dao.tabs().associateBy { it.id }
+            dao.replaceAll(
+                tabs.mapIndexed { i, t ->
+                    val stamp = if (t.id == selectedId) now() else previous[t.id]?.lastActiveAt ?: 0L
+                    TabEntity(t.id, i, t.url, t.title, stamp, t.groupId)
+                },
+                groups.mapIndexed { i, g -> TabGroupEntity(g.id, g.name, i) },
+                selectedId,
+                currentGroupId,
+            )
+            var allWritten = true
+            tabs.filter { it.stateChanged }.forEach { t ->
+                val state = t.sessionState
+                if (state == null) {
+                    stateFiles.delete(t.id)
+                } else {
+                    val bytes = state.encodeToByteArray()
+                    // Over the limit is dropped on purpose; any other refusal is a failure to retry.
+                    if (!stateFiles.write(t.id, bytes) && bytes.size <= stateFiles.maxBytes) {
+                        // Room already points at the new page. Fall back to its URL on restart.
+                        if (previous[t.id]?.url != t.url) stateFiles.delete(t.id)
+                        allWritten = false
                     }
                 }
-                stateFiles.sweep(tabs.mapTo(HashSet()) { it.id })
-                allWritten
-            } catch (e: Exception) {
-                Log.e(TAG, "Saving tabs failed", e)
-                false
             }
+            stateFiles.sweep(tabs.mapTo(HashSet()) { it.id })
+            allWritten
+        } catch (e: Exception) {
+            Log.e(TAG, "Saving tabs failed", e)
+            false
         }
     }
 
