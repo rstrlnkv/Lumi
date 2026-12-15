@@ -44,6 +44,7 @@ import ru.digitalpunk.lumi.data.downloads.sanitizeFileName
 import ru.digitalpunk.lumi.engine.BrowserEngine
 import ru.digitalpunk.lumi.engine.DownloadOffer
 import ru.digitalpunk.lumi.engine.ImageTarget
+import ru.digitalpunk.lumi.engine.isPrivate
 import ru.digitalpunk.lumi.engine.nameFromUrl
 import java.io.IOException
 import java.io.InputStream
@@ -142,13 +143,17 @@ class DownloadManager(
     fun refuseImage(image: ImageTarget) = refused(imageEntry(image))
 
     private fun refused(entry: DownloadItem) {
-        scope.launch { mutableEvents.tryEmit(DownloadEvent.Failed(create(entry.copy(state = DownloadState.Failed)))) }
+        scope.launch {
+            val failure = entry.copy(state = DownloadState.Failed)
+            val item = if (entry.isPrivate) privates.refused(failure, engine.tabs.value.privateCount) else create(failure)
+            mutableEvents.tryEmit(DownloadEvent.Failed(item))
+        }
     }
 
     /** Retry and "download again": fetched again, no ask sheet. A POST or cookie-only download may fail here. */
     fun retry(id: Long) {
         val item = items.value.firstOrNull { it.id == id } ?: return
-        if (item.state.isActive || !canRetry(item)) return
+        if (!canAccess(item) || item.state.isActive || !canRetry(item)) return
         val again = item.copy(state = DownloadState.Running, doneBytes = 0, uri = null)
         scope.launch {
             write(again)
@@ -170,14 +175,25 @@ class DownloadManager(
         }
     }
 
-    fun remove(id: Long) {
-        if (id in jobs) return
-        if (items.value.firstOrNull { it.id == id }?.isPrivate == true) privates.remove(id) else scope.launch { repository.delete(id) }
+    /** Recheck at action time. A menu or snackbar may outlive the private selection. */
+    fun canAccess(item: DownloadItem): Boolean {
+        if (!item.isPrivate) return true
+        val state = engine.tabs.value
+        return canAccessDownload(item, !state.privateLocked && state.tabs.any { it.id == state.selectedId && it.isPrivate }) &&
+            privates.items.value.any { it.id == item.id }
     }
 
-    /** Undo of a remove or a delete. */
-    fun restore(item: DownloadItem) {
-        if (item.isPrivate) privates.restore(item) else scope.launch { repository.insert(item) }
+    /** Returns the undo action for this removal. Private undo expires with the private session. */
+    fun removeForUndo(item: DownloadItem): () -> Unit {
+        if (item.id in jobs) return {}
+        if (item.isPrivate) return privates.removeForUndo(item)
+        val removal = scope.launch { repository.delete(item.id) }
+        return {
+            scope.launch {
+                removal.join()
+                if (!removal.isCancelled) repository.insert(item)
+            }
+        }
     }
 
     fun deleteFile(item: DownloadItem) {

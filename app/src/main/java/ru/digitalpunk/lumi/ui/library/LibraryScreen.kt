@@ -304,7 +304,7 @@ fun LibraryScreen(
                         MenuItem(stringResource(R.string.action_delete), { Icon(Icons.Filled.Delete, null) }) { dismiss(); remove() }
                     }
                 }
-                LibraryTab.Downloads -> DownloadsList(downloads, snackbar, scope)
+                LibraryTab.Downloads -> DownloadsList(downloads, snackbar, scope, inPrivateTab)
             }
         }
     }

@@ -20,18 +20,26 @@ import ru.digitalpunk.lumi.data.SettingsStore
 import ru.digitalpunk.lumi.engine.BrowserEngine
 import ru.digitalpunk.lumi.engine.DownloadOffer
 import ru.digitalpunk.lumi.engine.ImageTarget
+import ru.digitalpunk.lumi.engine.isPrivate
+
+internal fun visibleOffer(offers: List<DownloadOffer>, lockShown: Boolean, privateLocked: Boolean, selectedPrivate: Boolean): DownloadOffer? =
+    if (lockShown) null else offers.firstOrNull { !it.inPrivateTab || (selectedPrivate && !privateLocked) }
 
 /** The most files waiting for the ask sheet; each holds an open response stream. */
 const val MAX_ASKS = 5
 
-/** Files waiting for the ask sheet, in arrival order; the head is shown. Every way out of the queue closes or hands on the stream. */
+/** Files waiting for the ask sheet, in arrival order; the first eligible offer is shown. Every way out of the queue closes or hands on the stream. */
 class AskQueue {
     private val mutable = MutableStateFlow<List<DownloadOffer>>(emptyList())
     val offers: StateFlow<List<DownloadOffer>> = mutable
 
     /** A page that sends file after file cannot pile up sheets: past [MAX_ASKS] a new offer is discarded. */
-    fun add(offer: DownloadOffer) {
-        if (mutable.value.size >= MAX_ASKS) offer.discard() else mutable.update { it + offer }
+    fun add(offer: DownloadOffer, privateCount: Int = 1) {
+        if ((offer.inPrivateTab && privateCount == 0) || mutable.value.size >= MAX_ASKS) {
+            offer.discard()
+        } else {
+            mutable.update { it + offer }
+        }
     }
 
     /** Takes [offer] out without closing it: the caller owns it now. */
@@ -60,7 +68,7 @@ class DownloadAsks(
     private val queue = AskQueue()
     val offers: StateFlow<List<DownloadOffer>> = queue.offers
     var requester: ((permission: String, code: Int) -> Unit)? = null
-    private var held: Held? = null
+    private val storage = StorageAnswer()
     private var notificationsAsked = false
     private var asking = false
     private var hintShown = false
@@ -73,7 +81,7 @@ class DownloadAsks(
     fun start() {
         if (started) return
         started = true
-        scope.launch { engine.downloads.collect(queue::add) }
+        scope.launch { engine.downloads.collect { queue.add(it, engine.tabs.value.privateCount) } }
         scope.launch { settings.downloadNotificationsAsked.collect { notificationsAsked = it } }
         scope.launch { engine.tabs.map { it.privateCount }.distinctUntilChanged().collect { if (it == 0) queue.dropPrivate() } }
     }
@@ -81,6 +89,11 @@ class DownloadAsks(
     fun cancel(offer: DownloadOffer) = queue.cancel(offer)
 
     fun confirm(offer: DownloadOffer) {
+        if (offer !in queue.offers.value) return
+        if (offer.inPrivateTab) {
+            val state = engine.tabs.value
+            if (state.privateLocked || state.tabs.none { it.id == state.selectedId && it.isPrivate }) return
+        }
         queue.remove(offer)
         begin({ downloads.start(offer) }, { downloads.refuse(offer) })
     }
@@ -93,9 +106,7 @@ class DownloadAsks(
         val request = requester
         val plan = permissionPlan(Build.VERSION.SDK_INT, granted(Manifest.permission.WRITE_EXTERNAL_STORAGE), granted(NOTIFICATIONS), notificationsAsked)
         if (plan.askStorage && request != null) {
-            held?.refuse?.invoke()
-            held = Held(start, refuse)
-            request(Manifest.permission.WRITE_EXTERNAL_STORAGE, REQUEST_STORAGE)
+            if (storage.hold(start, refuse)) request(Manifest.permission.WRITE_EXTERNAL_STORAGE, REQUEST_STORAGE)
             return
         }
         if (plan.askNotifications && request != null) {
@@ -111,15 +122,7 @@ class DownloadAsks(
 
     fun onPermissionResult(code: Int, granted: Boolean) {
         when (code) {
-            REQUEST_STORAGE -> held?.let { download ->
-                held = null
-                if (granted) {
-                    download.start()
-                    hintIfMuted()
-                } else {
-                    download.refuse()
-                }
-            }
+            REQUEST_STORAGE -> if (storage.resolve(granted)) hintIfMuted()
             REQUEST_NOTIFICATIONS -> {
                 asking = false
                 hintIfMuted()
@@ -134,9 +137,6 @@ class DownloadAsks(
         hintShown = true
         mutableHints.tryEmit(Unit)
     }
-
-    /** A download waiting for the storage answer. */
-    private class Held(val start: () -> Unit, val refuse: () -> Unit)
 
     companion object {
         const val REQUEST_STORAGE = 2

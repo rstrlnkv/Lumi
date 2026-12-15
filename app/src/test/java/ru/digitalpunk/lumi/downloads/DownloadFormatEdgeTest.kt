@@ -20,6 +20,54 @@ private val words = LineWords(of = { a, b -> "$a of $b" }, failed = "Failed", ca
 private val bytes: (Long) -> String = { "$it B" }
 
 class FormatEdgeTest {
+    @Test fun capturedPrivateMenuActionsRecheckVisibilityAtInvocation() {
+        val private = entry(DownloadState.Done, private = true)
+        val called = mutableListOf<String>()
+        var selected = true
+        fun callbacks() = listOf("open", "share", "retry", "remove", "delete").map { name ->
+            guardedDownloadAction(canAccessDownload(private, selected), { canAccessDownload(private, selected) }) { called.add(name) }
+        }
+        val visible = callbacks()
+        selected = false
+        visible.forEach { it() }
+        val hidden = callbacks()
+        selected = true
+        hidden.forEach { it() }
+        assertTrue(called.isEmpty())
+        callbacks().forEach { it() }
+        assertEquals(listOf("open", "share", "retry", "remove", "delete"), called)
+    }
+
+    @Test fun hiddenPrivateFileCannotBeOpenedSharedOrRetriedFromPublicContext() {
+        for (state in DownloadState.entries) {
+            val item = entry(state, private = true)
+            assertFalse(canAccessDownload(item, inPrivateTab = false))
+            assertTrue(canAccessDownload(item, inPrivateTab = true))
+            assertTrue(canAccessDownload(item.copy(isPrivate = false), inPrivateTab = false))
+        }
+    }
+
+    @Test fun privateRowOnAPublicTabDoesNotSpeakOrDisplayTheNameOrSite() {
+        val private = entry(DownloadState.Running, private = true).copy(uri = "content://example/private")
+        val public = private.copy(isPrivate = false)
+        assertEquals(public, rowDetails(public, false, "Private"))
+        assertEquals(private, rowDetails(private, true, "Private"))
+        val masked = rowDetails(private, false, "Private")
+        assertEquals("Private", masked.fileName)
+        assertEquals("", masked.site)
+        assertEquals("", masked.url)
+        assertEquals("", masked.mimeType)
+        assertNull(masked.uri)
+        assertEquals(private.id, masked.id)
+        assertEquals(private.state, masked.state)
+    }
+
+    @Test fun deleteUndoSnackbarDoesNotNameAPrivateFile() {
+        val normal = entry(DownloadState.Done)
+        assertEquals(normal.fileName, deletionLabel(normal, "Private"))
+        assertEquals("Private", deletionLabel(normal.copy(isPrivate = true), "Private"))
+    }
+
     @Test fun percentBoundaries() {
         assertEquals(0, percent(0, 100))
         assertEquals(33, percent(1, 3))

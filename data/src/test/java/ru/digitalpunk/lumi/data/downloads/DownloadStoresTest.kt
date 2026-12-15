@@ -118,6 +118,28 @@ class DownloadRepositoryTest {
 }
 
 class PrivateDownloadsTest {
+    @Test fun delayedStorageRefusalCannotRecreateAPrivateRowAfterClosure() {
+        val store = PrivateDownloads()
+        val failure = item(DownloadState.Failed, private = true)
+        store.dropFinished()
+        store.refused(failure, privateCount = 0)
+        assertTrue(store.items.value.isEmpty())
+        val visible = store.refused(failure, privateCount = 1)
+        assertEquals(listOf(visible), store.items.value)
+    }
+
+    @Test fun delayedUndoCannotReintroduceEntriesAfterTheLastPrivateTabClosed() {
+        val store = PrivateDownloads()
+        val previous = store.add(item(DownloadState.Done, private = true))
+        val undo = store.removeForUndo(previous)
+        store.dropFinished()
+        val current = store.add(item(DownloadState.Done, private = true))
+        val recentUndo = store.removeForUndo(current)
+        undo()
+        recentUndo()
+        assertEquals(listOf(current), store.items.value)
+    }
+
     @Test fun concurrentPrivateTransfersKeepDistinctIdsAndOnlyRunningEntriesSurviveCleanup() = runBlocking {
         val store = PrivateDownloads()
         val entries = List(8) { worker ->

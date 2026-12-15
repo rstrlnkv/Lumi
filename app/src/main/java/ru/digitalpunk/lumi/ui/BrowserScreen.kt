@@ -13,6 +13,7 @@ import ru.digitalpunk.lumi.downloads.DownloadAsks
 import ru.digitalpunk.lumi.downloads.DownloadEvent
 import ru.digitalpunk.lumi.downloads.DownloadManager
 import ru.digitalpunk.lumi.downloads.showsDownloadSnackbar
+import ru.digitalpunk.lumi.downloads.visibleOffer
 import ru.digitalpunk.lumi.ui.library.openDownload
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -254,8 +255,10 @@ fun BrowserScreen(
     // Lumi locked waits behind the lock screen. Back there gives it up and opens the grid.
     val selectedPrivate = tabsState.tabs.any { it.id == tabsState.selectedId && it.isPrivate }
     val lockShown = tabsState.privateResume && !gridOpen
+    val offers by downloadAsks.offers.collectAsStateWithLifecycle()
+    val pendingOffer = visibleOffer(offers, lockShown, tabsState.privateLocked || tabsState.privateCount == 0, selectedPrivate)
     SecureWindow(
-        needsSecureWindow(tabsState, gridOpen),
+        needsSecureWindow(tabsState, gridOpen) || pendingOffer?.inPrivateTab == true,
         darkBar = selectedPrivate && !coverOpen && !lockShown,
         navBackground = if (style == AddressBarStyle.Compact && state.hasBottomBar && !coverOpen && !lockShown) state.bottomBarColor else null,
     )
@@ -515,7 +518,7 @@ fun BrowserScreen(
     LaunchedEffect(downloads) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             downloads.events.collect { event ->
-                if (!showsDownloadSnackbar(event.item, downloadLockShown)) return@collect
+                if (!showsDownloadSnackbar(event.item, downloadLockShown) || !downloads.canAccess(event.item)) return@collect
                 val name = event.item.fileName
                 val private = event.item.isPrivate
                 // A private file's name stays out of the snackbar, as it does out of the notification.
@@ -531,12 +534,12 @@ fun BrowserScreen(
                     }
                     is DownloadEvent.Finished -> launch {
                         val shown = visuals(R.string.download_finished, R.string.download_finished_private, R.string.snackbar_action_open, R.string.cd_snackbar_open_file, SnackbarDuration.Long)
-                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed) openDownload(downloadContext, event.item, false, scope, snackbar)
+                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed && downloads.canAccess(event.item)) openDownload(downloadContext, event.item, false, scope, snackbar)
                     }
                     is DownloadEvent.Failed -> launch {
                         val description = if (private) R.string.action_retry else R.string.cd_download_retry
                         val shown = visuals(R.string.download_failed_snackbar, R.string.download_failed_private, R.string.action_retry, description, SnackbarDuration.Long)
-                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed) downloads.retry(event.item.id)
+                        if (snackbar.showSnackbar(shown) == SnackbarResult.ActionPerformed && downloads.canAccess(event.item)) downloads.retry(event.item.id)
                     }
                 }
             }
@@ -556,7 +559,6 @@ fun BrowserScreen(
             }
         }
     }
-    val offers by downloadAsks.offers.collectAsStateWithLifecycle()
     val lnaPrompt by engine.lnaPrompt.collectAsStateWithLifecycle()
     val copiedText = stringResource(R.string.snackbar_link_copied)
     val imageCopiedText = stringResource(R.string.snackbar_image_address_copied)
@@ -819,7 +821,7 @@ fun BrowserScreen(
         shownAppLink?.let { link -> AppLinkDialog(link.url, onOpen = { openAppLink(link) }, onDismiss = { appLink = null }) }
 
         // A private file is never asked about over the private lock screen.
-        offers.firstOrNull()?.takeIf { !lockShown }?.let { offer ->
+        pendingOffer?.let { offer ->
             val name = remember(offer) { downloads.fileName(offer.url, offer.suggestedName, offer.mimeType) }
             DownloadAskSheet(offer, name, onDownload = { downloadAsks.confirm(offer) }, onCancel = { downloadAsks.cancel(offer) })
         }
