@@ -48,6 +48,7 @@ import ru.digitalpunk.lumi.engine.isPrivate
 import ru.digitalpunk.lumi.engine.nameFromUrl
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 
 sealed interface DownloadEvent {
@@ -240,37 +241,36 @@ class DownloadManager(
             val offer = source()
             nameAndMimeAfterResponse(item.fileName, item.mimeType, offer.mimeType, mimeMap::getExtensionFromMimeType, mimeMap::getMimeTypeFromExtension)
                 .let { (name, mime) -> item = item.copy(fileName = name, mimeType = mime) }
-            val stream = offer.take() ?: throw IOException("The response is gone")
-            streams[entry.id] = stream
             if (item.totalBytes < 0) item = item.copy(totalBytes = offer.contentLength)
-            val done = withContext(Dispatchers.IO) {
-                stream.use { input ->
-                    if (!enoughSpace(storage.freeBytes(), item.totalBytes)) throw IOException(NO_SPACE)
-                    val file = storage.create(item.fileName, item.mimeType).also { target = it }
+            val done = withDownloadBody(offer) { input ->
+                streams[entry.id] = input
+                ensureActive()
+                if (!enoughSpace(storage.freeBytes(), item.totalBytes)) throw IOException(NO_SPACE)
+                val file = storage.create(item.fileName, item.mimeType).also { target = it }
+                withDownloadOutput(file.output, record = {
                     item = item.copy(uri = file.uri)
-                    // The partial file is known, so a process death can clean it up on the next start.
+                    // Record the partial file before copying so it can be cleaned up on restart.
                     if (!item.isPrivate) repository.update(item)
-                    file.output.use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        val uiGate = ProgressGate(UI_INTERVAL_MS)
-                        val notificationGate = ProgressGate(NOTIFICATION_INTERVAL_MS)
-                        var done = 0L
-                        while (true) {
-                            ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            done += read
-                            val now = SystemClock.elapsedRealtime()
-                            if (uiGate.pass(now)) progress.update { it + (entry.id to done) }
-                            if (notificationGate.pass(now)) {
-                                // A stream of unknown or lying length stops before it fills the disk.
-                                if (!enoughSpace(storage.freeBytes(), item.totalBytes - done)) throw IOException(NO_SPACE)
-                                notifier.progress(item.copy(doneBytes = done))
-                            }
+                }) { output ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    val uiGate = ProgressGate(UI_INTERVAL_MS)
+                    val notificationGate = ProgressGate(NOTIFICATION_INTERVAL_MS)
+                    var done = 0L
+                    while (true) {
+                        ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val now = SystemClock.elapsedRealtime()
+                        if (uiGate.pass(now)) progress.update { it + (entry.id to done) }
+                        if (notificationGate.pass(now)) {
+                            // A stream of unknown or lying length stops before it fills the disk.
+                            if (!enoughSpace(storage.freeBytes(), item.totalBytes - done)) throw IOException(NO_SPACE)
+                            notifier.progress(item.copy(doneBytes = done))
                         }
-                        done
                     }
+                    done
                 }
             }
             val uri = target!!.uri
@@ -280,7 +280,7 @@ class DownloadManager(
             val cancelled = (e is CancellationException || !currentCoroutineContext().isActive) && interrupted.remove(entry.id).not()
             if (!cancelled) Log.w(TAG, "A download failed: ${e.javaClass.simpleName}")
             val partial = target?.uri
-            withContext(NonCancellable + Dispatchers.IO) { storage.delete(partial) }
+            cleanupPartialDownload { storage.delete(partial) }
             item.copy(state = if (cancelled) DownloadState.Cancelled else DownloadState.Failed, uri = null)
         } finally {
             streams.remove(entry.id)
@@ -315,4 +315,31 @@ class DownloadManager(
         const val NOTIFICATION_INTERVAL_MS = 1000L
         const val NO_SPACE = "Not enough free space"
     }
+}
+
+/** Keep the return from IO inside the non-cancellable scope so finish can persist the terminal state. */
+internal suspend fun cleanupPartialDownload(delete: () -> Unit) {
+    withContext(NonCancellable) {
+        withContext(Dispatchers.IO) { delete() }
+    }
+}
+
+/** Claim the body only on IO. Cancellation before dispatch leaves it for discard. */
+internal suspend fun <T> withDownloadBody(offer: DownloadOffer, read: suspend CoroutineScope.(InputStream) -> T): T = try {
+    withContext(Dispatchers.IO) {
+        val stream = offer.take() ?: throw IOException("The response is gone")
+        stream.use { read(it) }
+    }
+} finally {
+    offer.discard()
+}
+
+/** The target is open already when the database write suspends. */
+internal suspend fun <T> withDownloadOutput(
+    output: OutputStream,
+    record: suspend () -> Unit,
+    copy: suspend (OutputStream) -> T,
+): T = output.use {
+    record()
+    copy(it)
 }
