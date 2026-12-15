@@ -7,6 +7,29 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PrivateTabsStoreTest {
+    @Test fun largeLockedRestorePreservesGroupOrderAndKeepsPrivateTabsOutOfPlainStorage() {
+        val store = TabsStore()
+        val groups = List(40) { TabGroup(GroupId("g$it"), "Group $it") }
+        val normal = List(1000) { RestoredTab(TabId("n$it"), "https://n.example/$it", "", groups[it % groups.size].id) }
+        val hidden = List(3000) { RestoredTab(TabId("p$it"), "https://p.example/$it", "Private") }
+        val selected = normal[37]
+        store.restore(normal, selected.id, groups, selected.groupId)
+        store.restorePrivate(hidden)
+        assertTrue(store.tabs.value.privateLocked)
+        assertEquals(normal.map { it.id }, store.tabs.value.tabs.map { it.id })
+        assertEquals(normal[77].id, store.neighbour(1))
+        store.unlock()
+        assertEquals(hidden.map { it.id }, store.privateIds())
+        store.select(hidden.last().id)
+        val plain = plainSave(store.tabs.value, store.lastNormal)
+        assertEquals(selected.id, plain.selected)
+        assertEquals(normal.map { it.id }, plain.tabs.map { it.id })
+        store.lock()
+        assertEquals(selected.id, store.tabs.value.selectedId)
+        store.unlock()
+        assertEquals(hidden.last().id, store.tabs.value.selectedId)
+    }
+
     private val a = TabId("a")
     private val b = TabId("b")
     private val p = TabId("p")
