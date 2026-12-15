@@ -504,10 +504,11 @@ fun BrowserScreen(
     val downloadsRequested by showDownloads.collectAsStateWithLifecycle()
     LaunchedEffect(downloadsRequested) {
         if (!downloadsRequested) return@LaunchedEffect
-        showDownloads.value = false
         settings.setLibraryTab(LibraryTab.Downloads)
         editing = false
         libraryOpen = true
+        // Changing the effect key before the suspending write completes would cancel this navigation.
+        showDownloads.value = false
     }
     val libraryTab by settings.libraryTab.collectAsStateWithLifecycle(LibraryTab.Bookmarks)
     val downloadsOnScreen by rememberUpdatedState(libraryOpen && libraryTab == LibraryTab.Downloads)

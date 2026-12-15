@@ -16,4 +16,12 @@ class MoreMenuWiringTest {
         assertTrue("library.openDownloads()" in controls)
         assertTrue("openDownloads = { showDownloads.value = true }" in screen)
     }
+
+    @Test fun downloadsRequestIsConsumedOnlyAfterTheSuspendingTabChangeAndOpen() {
+        val effect = screen.substringAfter("LaunchedEffect(downloadsRequested) {").substringBefore("val libraryTab by")
+        val select = effect.indexOf("settings.setLibraryTab(LibraryTab.Downloads)")
+        val open = effect.indexOf("libraryOpen = true")
+        val consume = effect.indexOf("showDownloads.value = false")
+        assertTrue(select >= 0 && open > select && consume > open, effect)
+    }
 }
