@@ -35,13 +35,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -527,7 +527,10 @@ private fun HistoryList(
                     }
                     Unit
                 }
-                val dismiss = rememberSwipeToDismissBoxState(positionalThreshold = { it * DISMISS_FRACTION })
+                // Undo reuses the visit ID. A saved EndToStart state would delete the restored row again.
+                val dismiss = remember {
+                    SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold = { it * DISMISS_FRACTION })
+                }
                 LaunchedEffect(dismiss.currentValue) { if (dismiss.currentValue == SwipeToDismissBoxValue.EndToStart) remove() }
                 var menu by remember { mutableStateOf(false) }
                 SwipeToDismissBox(
