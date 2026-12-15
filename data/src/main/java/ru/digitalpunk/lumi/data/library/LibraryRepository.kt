@@ -2,6 +2,7 @@ package ru.digitalpunk.lumi.data.library
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -184,17 +185,18 @@ class LibraryRepository(
         write("Restoring visits", Unit) { dao.insertVisits(rows) }
     }
 
-    suspend fun clearHistory(range: ClearRange, zone: ZoneId) {
-        write("Clearing history", Unit) {
-            val from = clearFrom(range, Instant.ofEpochMilli(now()), zone)
+    /** Use the request time, not the time the pending writes finally release the database. */
+    suspend fun clearHistory(range: ClearRange, zone: ZoneId, atMillis: Long = now()): Boolean =
+        write("Clearing history", false) {
+            val from = clearFrom(range, Instant.ofEpochMilli(atMillis), zone)
             if (from == null) {
                 dao.deleteAllVisits()
                 icons?.retainOnly(bookmarkIconHosts(dao.nodes().map { it.url }))
             } else {
                 dao.deleteVisitsSince(from)
             }
+            true
         }
-    }
 
     /** After the rows are written: a failure here is logged and never turns a saved change into a failed one. */
     private fun forgetIcons(before: List<String?>, after: List<String?>) {
@@ -211,6 +213,8 @@ class LibraryRepository(
         mutex.withLock {
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "$what failed", e)
                 onFailure

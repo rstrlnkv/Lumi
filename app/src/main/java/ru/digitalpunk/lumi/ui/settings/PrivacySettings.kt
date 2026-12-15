@@ -43,8 +43,8 @@ import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.R
 import ru.digitalpunk.lumi.data.ClearItem
 import ru.digitalpunk.lumi.data.SettingsStore
-import ru.digitalpunk.lumi.data.library.LibraryRepository
 import ru.digitalpunk.lumi.engine.BrowserEngine
+import ru.digitalpunk.lumi.library.HistoryRecorder
 import java.time.ZoneId
 
 /** S5 Privacy: Delete browsing data (opens the S5a sheet), then two info rows that are text, not buttons. */
@@ -52,7 +52,7 @@ import java.time.ZoneId
 fun PrivacySettings(
     settings: SettingsStore,
     engine: BrowserEngine,
-    library: LibraryRepository,
+    historyRecorder: HistoryRecorder,
     snackbar: SnackbarHostState,
     scope: CoroutineScope,
     onBack: () -> Unit,
@@ -83,7 +83,7 @@ fun PrivacySettings(
             sheetOpen = false
             scope.launch {
                 settings.setClearDataChoice(choice)
-                val done = deleteBrowsingData(choice, engine, library, ZoneId.systemDefault())
+                val done = deleteBrowsingData(choice, engine, historyRecorder, ZoneId.systemDefault())
                 snackbar.showSnackbar(resources.getString(if (done) R.string.snackbar_data_deleted else R.string.snackbar_data_delete_failed))
             }
         }

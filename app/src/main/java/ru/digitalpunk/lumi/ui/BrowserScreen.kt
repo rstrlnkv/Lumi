@@ -170,6 +170,7 @@ import ru.digitalpunk.lumi.startpage.navUp
 import ru.digitalpunk.lumi.startpage.reconcile
 import ru.digitalpunk.lumi.startpage.startPageVisible
 import ru.digitalpunk.lumi.ui.startpage.StartPage
+import ru.digitalpunk.lumi.library.HistoryRecorder
 import ru.digitalpunk.lumi.library.canBookmark
 import ru.digitalpunk.lumi.library.folderName
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -186,6 +187,7 @@ fun BrowserScreen(
     snapshots: TabSnapshots,
     gate: PrivateGate,
     library: LibraryRepository,
+    historyRecorder: HistoryRecorder,
     suggestClient: EngineSuggestClient,
     downloads: DownloadManager,
     downloadAsks: DownloadAsks,
@@ -780,7 +782,7 @@ fun BrowserScreen(
 
         if (settingsOpen) {
             SettingsScreen(
-                settings, library, engine, defaultBrowser, snackbar, scope,
+                settings, library, historyRecorder, engine, defaultBrowser, snackbar, scope,
                 onOpenUrl = { engine.newTab(url = it); settingsOpen = false },
                 onBack = { settingsOpen = false },
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) {},
@@ -789,7 +791,7 @@ fun BrowserScreen(
 
         if (libraryOpen) {
             LibraryScreen(
-                library, downloads, settings, snackbar, scope, selectedPrivate, startFolder,
+                library, historyRecorder, downloads, settings, snackbar, scope, selectedPrivate, startFolder,
                 onOpen = { url ->
                     engine.load(url)
                     libraryOpen = false

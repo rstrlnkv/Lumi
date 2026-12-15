@@ -1,17 +1,31 @@
 package ru.digitalpunk.lumi.library
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import ru.digitalpunk.lumi.data.library.BookmarkNodeEntity
+import ru.digitalpunk.lumi.data.library.ClearRange
 import ru.digitalpunk.lumi.data.library.HistoryEntity
 import ru.digitalpunk.lumi.data.library.HistoryHit
 import ru.digitalpunk.lumi.data.library.LibraryDao
 import ru.digitalpunk.lumi.data.library.LibraryRepository
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Just enough of the DAO for the recorder: visits and the seeded Favorites. */
 private class VisitsDao : LibraryDao {
@@ -27,7 +41,12 @@ private class VisitsDao : LibraryDao {
     override suspend fun deleteNodes(ids: List<String>) = error("unused")
     override suspend fun childCount(parent: String) = nodes.count { it.parentId == parent }
     override suspend fun nextPosition(parent: String) = 0
-    override suspend fun insertVisit(entry: HistoryEntity): Long { visits = visits + entry.copy(id = next++); return next - 1 }
+    var insertGate: CompletableDeferred<Unit>? = null
+    override suspend fun insertVisit(entry: HistoryEntity): Long {
+        insertGate?.await()
+        visits = visits + entry.copy(id = next++)
+        return next - 1
+    }
     override suspend fun titleLatest(url: String, title: String) {
         val latest = visits.filter { it.url == url }.maxWithOrNull(compareBy({ it.visitedAt }, { it.id })) ?: return
         visits = visits.map { if (it.id == latest.id) it.copy(title = title) else it }
@@ -36,8 +55,8 @@ private class VisitsDao : LibraryDao {
     override suspend fun historyPages(limit: Int) = emptyList<HistoryHit>()
     override suspend fun insertVisits(entries: List<HistoryEntity>) = error("unused")
     override suspend fun deleteVisits(ids: List<Long>) = error("unused")
-    override suspend fun deleteVisitsSince(from: Long) = error("unused")
-    override suspend fun deleteAllVisits() = error("unused")
+    override suspend fun deleteVisitsSince(from: Long) { visits = visits.filter { it.visitedAt < from } }
+    override suspend fun deleteAllVisits() { visits = emptyList() }
     override suspend fun pruneVisits(cutoff: Long) { prunes++; visits = visits.filterNot { it.visitedAt < cutoff } }
 }
 
@@ -45,11 +64,75 @@ class HistoryRecorderTest {
     private val dao = VisitsDao()
     private var clock = 1_000_000_000_000L
     private val job = Job()
+    private val failures = mutableListOf<Throwable>()
+    private val onFailure = CoroutineExceptionHandler { _, failure -> failures += failure }
     private val recorder = HistoryRecorder(
         LibraryRepository(dao, Dispatchers.Unconfined, now = { clock }),
-        CoroutineScope(Dispatchers.Unconfined + job),
+        CoroutineScope(Dispatchers.Unconfined + job + onFailure),
         clock = { clock },
     )
+
+    @AfterTest fun noUnhandledRecorderFailures() {
+        job.cancel()
+        assertEquals(emptyList(), failures)
+    }
+
+    @Test fun clearAllOrdersPendingAndNewVisitsEvenAtTheSameMillisecond() = checkClear(ClearRange.AllTime)
+
+    @Test fun clearLastHourKeepsOlderVisitsButNotQueuedRecentOnes() = checkClear(ClearRange.LastHour)
+
+    private fun checkClear(range: ClearRange) = runBlocking {
+        withTimeout(3_000) {
+            recorder.start()
+            recorder.visited("https://old.example/")
+            clock += 3_600_001
+            val gate = CompletableDeferred<Unit>()
+            dao.insertGate = gate
+            recorder.visited("https://writing.example/")
+            recorder.visited("https://queued.example/")
+            recorder.titled("https://queued.example/", "Queued")
+            val cleared = async(start = CoroutineStart.UNDISPATCHED) {
+                recorder.clearHistory(range, ZoneId.of("UTC"))
+            }
+            recorder.visited("https://new.example/")
+            recorder.titled("https://new.example/", "New")
+            gate.complete(Unit)
+            assertTrue(cleared.await())
+            val old = if (range == ClearRange.AllTime) emptyList() else listOf("https://old.example/" to "")
+            assertEquals(old + ("https://new.example/" to "New"), dao.visits.map { it.url to it.title })
+        }
+    }
+
+    @Test fun clearingTodayKeepsTheDayChosenEvenIfTheQueueDrainsAfterMidnight() = runBlocking {
+        withTimeout(3_000) {
+            recorder.start()
+            clock = Instant.parse("2026-01-30T23:59:59Z").toEpochMilli()
+            val gate = CompletableDeferred<Unit>()
+            dao.insertGate = gate
+            recorder.visited("https://today.example/")
+            val cleared = async(start = CoroutineStart.UNDISPATCHED) {
+                recorder.clearHistory(ClearRange.Today, ZoneId.of("UTC"))
+            }
+            clock += 2_000
+            gate.complete(Unit)
+            assertTrue(cleared.await())
+            assertEquals(emptyList(), dao.visits)
+        }
+    }
+
+    @Test fun cancellingTheConsumerReleasesPendingClearsAndRejectsNewOnes() = runBlocking {
+        withTimeout(3_000) {
+            recorder.start()
+            dao.insertGate = CompletableDeferred()
+            recorder.visited("https://waiting.example/")
+            val zone = ZoneId.of("UTC")
+            val cleared = async(start = CoroutineStart.UNDISPATCHED) { recorder.clearHistory(ClearRange.AllTime, zone) }
+            assertFalse(cleared.isCompleted)
+            job.cancel()
+            assertFailsWith<CancellationException> { cleared.await() }
+            assertFalse(recorder.clearHistory(ClearRange.AllTime, zone))
+        }
+    }
 
     @Test fun visitsReportedBeforeStartAreKeptAndWrittenInOrderAfterIt() {
         recorder.visited("https://a.com/")

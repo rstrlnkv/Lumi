@@ -142,7 +142,10 @@ class MainActivity : FragmentActivity() {
                 }
                 Surface(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalSiteIcons provides app.siteIcons) {
-                        BrowserScreen(app.engine, app.settings, app.tabSnapshots, gate, app.library, app.suggestClient, app.downloads, asks, app.showDownloads, app.appLinks, defaultBrowser)
+                        BrowserScreen(
+                            app.engine, app.settings, app.tabSnapshots, gate, app.library, app.historyRecorder,
+                            app.suggestClient, app.downloads, asks, app.showDownloads, app.appLinks, defaultBrowser,
+                        )
                     }
                 }
             }

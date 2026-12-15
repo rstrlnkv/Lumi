@@ -87,6 +87,7 @@ import ru.digitalpunk.lumi.data.library.children
 import ru.digitalpunk.lumi.data.library.dayKind
 import ru.digitalpunk.lumi.data.library.groupByDay
 import ru.digitalpunk.lumi.data.library.searchHistory
+import ru.digitalpunk.lumi.library.HistoryRecorder
 import ru.digitalpunk.lumi.library.LibraryBack
 import ru.digitalpunk.lumi.library.backTarget
 import ru.digitalpunk.lumi.library.disabledMoveTargets
@@ -124,6 +125,7 @@ suspend fun deleteWithUndo(library: LibraryRepository, id: String, snackbar: Sna
 @Composable
 fun LibraryScreen(
     library: LibraryRepository,
+    historyRecorder: HistoryRecorder,
     downloads: DownloadManager,
     settings: SettingsStore,
     snackbar: SnackbarHostState,
@@ -358,13 +360,14 @@ fun LibraryScreen(
     }
     if (clearing) {
         val cleared = stringResource(R.string.history_cleared)
+        val failed = stringResource(R.string.snackbar_data_delete_failed)
         ClearHistoryDialog(
             onClear = { range ->
                 clearing = false
                 snackbar.currentSnackbarData?.dismiss()
                 scope.launch {
-                    library.clearHistory(range, ZoneId.systemDefault())
-                    snackbar.showSnackbar(LumiSnackbarVisuals(cleared))
+                    val done = historyRecorder.clearHistory(range, ZoneId.systemDefault())
+                    snackbar.showSnackbar(LumiSnackbarVisuals(if (done) cleared else failed))
                 }
             },
             onDismiss = { clearing = false },

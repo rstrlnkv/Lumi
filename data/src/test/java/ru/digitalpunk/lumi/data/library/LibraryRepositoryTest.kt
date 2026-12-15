@@ -200,6 +200,17 @@ class LibraryRepositoryTest {
         assertEquals(rows.toSet(), dao.visits.toSet())
     }
 
+    @Test fun failedClearReportsFailureAndKeepsTheOriginalVisit() = runBlocking<Unit> {
+        val failing = object : LibraryDao by dao {
+            override suspend fun deleteAllVisits(): Unit = error("write failed")
+        }
+        val library = LibraryRepository(failing, Dispatchers.Unconfined)
+        library.recordVisit("https://kept.example/", clock)
+        val result = library.clearHistory(ClearRange.AllTime, ZoneId.of("UTC"))
+        assertEquals(listOf("https://kept.example/"), dao.visits.map { it.url })
+        assertFalse(result)
+    }
+
     @Test fun clearHistoryRemovesTheRangeOrEverything() = runBlocking<Unit> {
         repo.recordVisit("https://old.com/", clock - 3_600_001)
         repo.recordVisit("https://new.com/", clock - 3_600_000)
