@@ -104,10 +104,10 @@ class BrowserEngine(appContext: Context) {
     var historySink: HistorySink? = null
 
     private val lnaQueue = LnaQueue<GeckoResult<Int>>()
-    private val mutableLnaPrompt = MutableStateFlow<LnaPrompt?>(null)
+    private val mutableLnaPrompt = MutableStateFlow<LnaRequest?>(null)
 
     /** The local network request to ask about now (ADR 015); answer it with [answerLna]. Requests wait until then. */
-    val lnaPrompt: StateFlow<LnaPrompt?> = mutableLnaPrompt
+    val lnaPrompt: StateFlow<LnaRequest?> = mutableLnaPrompt
 
     /** Asks Android for [ACCESS_LOCAL_NETWORK] and answers true if granted; null (no activity) refuses. Set by the app. */
     var localNetworkAsker: ((permissions: List<String>, answer: (Boolean) -> Unit) -> Unit)? = null
@@ -296,7 +296,7 @@ class BrowserEngine(appContext: Context) {
                 val kind = lnaKind(perm.permission) ?: return null
                 val result = GeckoResult<Int>()
                 lnaQueue.offer(tab.id, lnaPrompt(perm.uri, perm.thirdPartyOrigin, kind, perm.privateMode), result)
-                mutableLnaPrompt.value = lnaQueue.head
+                mutableLnaPrompt.value = lnaQueue.current
                 return result
             }
 
@@ -501,6 +501,7 @@ class BrowserEngine(appContext: Context) {
         val wasSelected = tabs.value.tabs.any { it.id == tabs.value.selectedId && it.groupId == id }
         if (wasSelected) view?.releaseSession()
         tabsStore.idsIn(id).forEach { tabId ->
+            cancelLna(tabId)
             records.remove(tabId)?.session?.close()
             live.remove(tabId)
         }
@@ -679,17 +680,18 @@ class BrowserEngine(appContext: Context) {
         result.accept({ c.resume(it!!) }, { c.resumeWithException(it ?: IOException("Fetch failed")) })
     }
 
-    /** Answers every request merged under [key]; Block is stored by Gecko (for a private tab, until its session ends). */
-    fun answerLna(key: LnaKey, answer: LnaAnswer) {
-        val value = lnaValue(answer)
-        lnaQueue.answer(key).forEach { it.complete(value) }
-        mutableLnaPrompt.value = lnaQueue.head
+    /** Answers every request merged under [request]; Block is stored by Gecko (for a private tab, until its session ends). */
+    fun answerLna(request: LnaRequest, answer: LnaAnswer) {
+        val visible = request.visible(selected?.isPrivate == true, tabs.value.privateLocked)
+        val value = lnaValue(if (visible) answer else LnaAnswer.Dismiss)
+        lnaQueue.answerCurrent(request).forEach { it.complete(value) }
+        mutableLnaPrompt.value = lnaQueue.current
     }
 
     /** The tab's page went away: its requests end unanswered (PROMPT, nothing stored). */
     private fun cancelLna(tab: TabId) {
         lnaQueue.cancelTab(tab).forEach { it.complete(ContentPermission.VALUE_PROMPT) }
-        mutableLnaPrompt.value = lnaQueue.head
+        mutableLnaPrompt.value = lnaQueue.current
     }
 
     /**

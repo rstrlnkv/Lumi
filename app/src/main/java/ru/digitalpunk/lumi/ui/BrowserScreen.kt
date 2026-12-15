@@ -825,11 +825,15 @@ fun BrowserScreen(
         }
 
         // Nothing about a private site shows while the private tabs are locked: its request ends unanswered (ADR 015).
-        lnaPrompt?.let { prompt ->
-            if (prompt.key.private && tabsState.privateLocked) {
-                LaunchedEffect(prompt) { engine.answerLna(prompt.key, LnaAnswer.Dismiss) }
+        lnaPrompt?.let { request ->
+            if (!request.visible(selectedPrivate, tabsState.privateLocked)) {
+                LaunchedEffect(request) { engine.answerLna(request, LnaAnswer.Dismiss) }
             } else {
-                LnaSheet(prompt, Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { expandedPx.toDp() })) { engine.answerLna(prompt.key, it) }
+                androidx.compose.runtime.key(request) {
+                    LnaSheet(request.prompt, Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { expandedPx.toDp() })) {
+                        engine.answerLna(request, it)
+                    }
+                }
             }
         }
 
