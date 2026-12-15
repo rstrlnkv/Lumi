@@ -7,8 +7,9 @@ val DEFAULT_SEARCH_URL = SearchEngine.Google.searchPrefix
 
 private val WEB_URL_WITH_HOST = Regex("^https?://[^/?#]", RegexOption.IGNORE_CASE)
 internal val PLAIN_HTTP_HOST = Regex("""^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+])(:\d+)?([/?#].*)?$""")
+// Consume labels without recursive backtracking. Leave a final root dot for the optional suffix.
 private val DOTTED_HOST =
-    Regex("""^([^\s@/?#]+@)?([\p{L}\p{N}-]+\.)+(xn--[a-zA-Z0-9-]+|\p{L}{2,})\.?(:\d+)?([/?#].*)?$""")
+    Regex("""^([^\s@/?#]+@)?(?:[\p{L}\p{N}-]+\.(?=[\p{L}\p{N}-]))++(xn--[a-zA-Z0-9-]+|\p{L}{2,})\.?(:\d+)?([/?#].*)?$""")
 
 /**
  * Turns what the user typed into a URL to load, or null when there is nothing to load.

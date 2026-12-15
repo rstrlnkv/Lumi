@@ -7,6 +7,12 @@ import kotlin.test.assertEquals
 class AddressEdgeInputTest {
     private val g = DEFAULT_SEARCH_URL
 
+    @Test fun longPastedHostKeepsTheSameAddressAndSearchRules() {
+        val labels = "a.".repeat(10_000)
+        assertEquals("https://${labels}org.", resolveInput("${labels}org."))
+        assertEquals(g + labels + "1", resolveInput(labels + "1"))
+    }
+
     // --- resolveInput, pinned behaviour
     @Test fun uppercaseHostGetsHttps() = assertEquals("https://WIKIPEDIA.ORG", resolveInput("WIKIPEDIA.ORG"))
     @Test fun uppercaseJavascriptSchemeIsSearch() =
