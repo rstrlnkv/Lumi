@@ -29,6 +29,6 @@ interface DownloadDao {
     @Query("DELETE FROM download WHERE state NOT IN ('Queued', 'Running')")
     suspend fun deleteFinished(): Int
 
-    @Query("UPDATE download SET state = 'Failed' WHERE state IN ('Queued', 'Running')")
-    suspend fun failInterrupted()
+    @Query("UPDATE download SET state = 'Failed' WHERE id IN (:ids) AND state IN ('Queued', 'Running')")
+    suspend fun failInterrupted(ids: List<Long>)
 }

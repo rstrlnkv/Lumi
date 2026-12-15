@@ -8,6 +8,7 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -96,7 +97,7 @@ class DownloadManager(
 
     init {
         // Created before any download of this process: whatever is still active in Room died with an earlier process.
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val stale = repository.recoverInterrupted()
             withContext(Dispatchers.IO) { stale.forEach { storage.delete(it.uri) } }
         }
