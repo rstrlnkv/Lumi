@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.digitalpunk.lumi.data.privatetabs.PrivateLoad
 import ru.digitalpunk.lumi.data.privatetabs.PrivateStoredTab
 import ru.digitalpunk.lumi.data.privatetabs.PrivateTabStore
@@ -15,6 +17,28 @@ import ru.digitalpunk.lumi.engine.BrowserEngine
 import ru.digitalpunk.lumi.engine.PRIVATE_GROUP
 import ru.digitalpunk.lumi.engine.SavedTab
 import ru.digitalpunk.lumi.engine.TabId
+
+/** Compare with the last completed write inside the same queue as saves and wipes. */
+internal class PrivateWrites(private var lastSaved: List<PrivateStoredTab>?) {
+    private val mutex = Mutex()
+
+    suspend fun wipe(delete: suspend () -> Boolean): Boolean = mutex.withLock {
+        lastSaved = null
+        delete().also { if (it) lastSaved = emptyList() }
+    }
+
+    suspend fun save(
+        restored: Boolean,
+        availability: LockAvailability,
+        tabs: List<PrivateStoredTab>,
+        write: suspend (List<PrivateStoredTab>) -> Boolean,
+    ) = mutex.withLock {
+        if (!shouldWritePrivate(restored, availability, tabs, lastSaved)) return@withLock
+        // An oversized replacement can discard the prior file even when the write fails.
+        lastSaved = null
+        if (write(tabs)) lastSaved = tabs
+    }
+}
 
 /** Write only after the stored tabs are back (else an empty list would replace them), with a screen lock, and only a change. */
 fun shouldWritePrivate(
@@ -45,7 +69,7 @@ class PrivatePersistence(
 ) {
     private var started = false
     private var restored = false
-    private var lastSaved: List<PrivateStoredTab>? = null
+    private lateinit var writes: PrivateWrites
 
     @OptIn(FlowPreview::class)
     fun start() {
@@ -63,7 +87,8 @@ class PrivatePersistence(
             }
             if (tellsDropped(load)) gate.dropNoticePending = true
             if (load == PrivateLoad.Retry) return@launch
-            lastSaved = engine.savePrivateSnapshot().tabs.map { it.stored() }
+            // A tab opened during the read is not yet on disk.
+            writes = PrivateWrites((load as? PrivateLoad.Loaded)?.tabs)
             restored = true
             launch { engine.changes.debounce(SAVE_DEBOUNCE_MILLIS).collect { save() } }
             launch { engine.tabs.map { it.privateCount }.distinctUntilChanged().filter { it == 0 }.collect { save() } }
@@ -77,14 +102,15 @@ class PrivatePersistence(
         if (!restored || gate.availability() != LockAvailability.NoScreenLock) return
         val open = engine.tabs.value.privateCount
         engine.dropPrivateTabs()
-        lastSaved = emptyList()
-        scope.launch { if (tellsDropped(afterWipe(store.wipe(), open))) gate.dropNoticePending = true }
+        scope.launch {
+            if (tellsDropped(afterWipe(writes.wipe(store::wipe), open))) gate.dropNoticePending = true
+        }
     }
 
     private fun save() {
+        if (!restored) return
         val tabs = engine.savePrivateSnapshot().tabs.map { it.stored() }
-        if (!shouldWritePrivate(restored, gate.availability(), tabs, lastSaved)) return
-        scope.launch { if (store.save(tabs)) lastSaved = tabs }
+        scope.launch { writes.save(restored, gate.availability(), tabs, store::save) }
     }
 
     private fun SavedTab.stored() = PrivateStoredTab(id.value, url, title, sessionState)

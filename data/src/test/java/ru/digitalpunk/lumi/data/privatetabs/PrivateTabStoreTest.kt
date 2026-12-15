@@ -18,6 +18,50 @@ class PrivateTabStoreTest {
     private fun store(max: Int = 8 * 1024 * 1024) = PrivateTabStore(dir, aead, Dispatchers.Unconfined, maxFileBytes = max)
     private val tabs = listOf(PrivateStoredTab("p1", "https://a.example/", "A", "{}"), PrivateStoredTab("p2", "https://b.example/", "B", null))
 
+    @Test fun overLimitSnapshotCannotResurrectClosedTabs() = runBlocking {
+        val limit = List(10_000) { tabs.first().copy(id = "p$it") }
+        val store = store()
+        assertTrue(store.save(limit))
+        assertEquals(PrivateLoad.Loaded(limit), store.load())
+        val replacement = List(10_001) { tabs.last().copy(id = "new$it") }
+        repeat(2) { assertFalse(store.save(replacement)) }
+        assertEquals(PrivateLoad.Empty, store.load())
+        assertTrue(store.save(tabs))
+        assertEquals(PrivateLoad.Loaded(tabs), store.load())
+    }
+
+    @Test fun largestStateIsMeasuredInEncodedBytes() = runBlocking {
+        val small = tabs.first().copy(sessionState = "a".repeat(100))
+        val large = tabs.last().copy(sessionState = "界".repeat(80))
+        val expected = listOf(small, large.copy(sessionState = null))
+        val max = PrivateTabsCodec.encode(expected).size + PrivateEnvelope.OVERHEAD
+        assertTrue(store(max).save(listOf(small, large)))
+        assertEquals(PrivateLoad.Loaded(expected), store(max).load())
+    }
+
+    @Test fun twoOversizedReplacementsThenTheOriginalSnapshotRestoreCorrectly() = runBlocking {
+        val store = store(max = 256)
+        assertTrue(store.save(tabs))
+        repeat(2) {
+            assertFalse(store.save(listOf(tabs.first().copy(title = "界".repeat(100)))))
+            assertEquals(PrivateLoad.Empty, store.load())
+        }
+        assertTrue(store.save(tabs))
+        assertEquals(PrivateLoad.Loaded(tabs), store.load())
+        assertEquals(0, aead.deleted)
+    }
+
+    @Test fun failedDeletionIsReportedUntilThePathCanBeCleared() = runBlocking {
+        val blocked = File(dir, "tabs.bin")
+        blocked.mkdirs()
+        val child = File(blocked, "fixture").apply { writeText("test") }
+        repeat(2) { assertFalse(store().save(emptyList())) }
+        assertEquals(2, aead.deleted)
+        child.delete()
+        assertTrue(store().save(emptyList()))
+        assertEquals(PrivateLoad.Empty, store().load())
+    }
+
     @Test fun saveThenLoadReturnsTheTabs() = runBlocking {
         assertTrue(store().save(tabs))
         assertEquals(PrivateLoad.Loaded(tabs), store().load())
