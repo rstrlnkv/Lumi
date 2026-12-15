@@ -65,6 +65,25 @@ internal class FakeLibraryDao : LibraryDao {
 }
 
 class LibraryRepositoryTest {
+    @Test fun clearAndUndoKeepBookmarksSeparateFromVisitCounts() = runBlocking {
+        repo.open()
+        val url = "https://sample.example/"
+        val id = assertNotNull(repo.addBookmark(FAVORITES, "Saved", url))
+        repo.recordVisit(url, clock - 3_600_001)
+        repo.recordVisit(url, clock - 3_600_000)
+        repo.titleVisit(url, "Latest")
+        repo.clearHistory(ClearRange.LastHour, ZoneId.of("UTC"))
+        assertEquals(1, dao.visits.size)
+        val removed = assertNotNull(repo.delete(id))
+        assertFalse(repo.suggestionPages().single().bookmark)
+        repo.clearHistory(ClearRange.AllTime, ZoneId.of("UTC"))
+        repo.restore(removed)
+        val restored = repo.suggestionPages().single()
+        assertTrue(restored.bookmark)
+        assertEquals(0, restored.visits)
+        assertTrue(dao.visits.isEmpty())
+    }
+
     private val dao = FakeLibraryDao()
     private var clock = 1_000_000_000_000L
     private var counter = 0

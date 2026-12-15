@@ -15,6 +15,23 @@ internal fun bookmark(id: String, parent: String = ROOT, position: Int = 0, url:
     BookmarkNodeEntity(id, parent, BookmarkNodeEntity.BOOKMARK, id, url, position, createdAt)
 
 class BookmarkTreeTest {
+    private fun nested() = List(12_000) { folder("f$it", if (it == 0) ROOT else "f${it - 1}") } +
+        bookmark("end", "f11999")
+
+    @Test fun deepFolderPickerKeepsDepthAndOrderWithoutUsingTheCallStack() {
+        val rows = flatten(nested())
+        assertEquals(12_001, rows.size)
+        assertEquals("f11999", rows.last().id)
+        assertEquals(12_000, rows.last().depth)
+    }
+
+    @Test fun deepSubtreeCanBeCountedMovedAndRemovedWithoutRecursion() {
+        val nodes = nested()
+        assertEquals(1, bookmarkCount(nodes, ROOT))
+        assertFalse(canMoveNode(nodes, "f0", "f11999"))
+        assertEquals(nodes, subtree(nodes, "f0"))
+    }
+
     // root: favorites(0), work(1), b1(2); work: docs(0), b2(1); docs: b3(0), deep(1); deep: (empty)
     private val nodes = listOf(
         folder(FAVORITES, position = 0, title = ""),
