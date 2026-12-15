@@ -82,6 +82,7 @@ android {
         }
         release {
             // GeckoView adds tens of MB per ABI: ship arm64 only.
+            //noinspection ChromeOsAbiSupport
             ndk { abiFilters += listOf("arm64-v8a") }
             isMinifyEnabled = true
             isShrinkResources = true

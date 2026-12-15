@@ -1,5 +1,6 @@
 package ru.digitalpunk.lumi.engine
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
 import org.mozilla.geckoview.GeckoView
@@ -21,6 +22,8 @@ internal class LumiGeckoView(context: Context) : GeckoView(context) {
     private var multiTouch = false
     private var lastY = 0f
 
+    // Gecko handles page clicks and accessibility actions. This listener only tracks bar and refresh gestures.
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
