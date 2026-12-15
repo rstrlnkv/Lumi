@@ -1,6 +1,9 @@
 package ru.digitalpunk.lumi.ui.settings
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import ru.digitalpunk.lumi.data.ClearItem
 import ru.digitalpunk.lumi.data.library.ClearRange
 import ru.digitalpunk.lumi.engine.BrowserEngine
@@ -23,6 +26,19 @@ suspend fun deleteBrowsingData(choice: Set<ClearItem>, engine: BrowserEngine, hi
         .onFailure { Log.e(TAG, "Clearing Gecko data failed", it) }.isSuccess
     val historyDone = ClearItem.History !in choice || historyRecorder.clearHistory(ClearRange.AllTime, zone)
     return engineDone && historyDone
+}
+
+internal suspend fun confirmedDeletion(remember: suspend () -> Unit, delete: suspend () -> Boolean): Boolean {
+    // Confirmation commits the action even if the screen leaves during Gecko or Room work.
+    val done = withContext(NonCancellable) { delete() }
+    try {
+        remember()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // The last checkbox selection is optional and does not determine deletion success.
+    }
+    return done
 }
 
 private const val TAG = "DeleteBrowsingData"

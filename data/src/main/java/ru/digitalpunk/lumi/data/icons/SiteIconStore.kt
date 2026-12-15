@@ -55,7 +55,13 @@ class SiteIconStore(private val dir: File) {
     /** Deletes every stored icon but those of [hosts]; the number deleted. Other files stay. */
     fun retainOnly(hosts: Set<String>): Int {
         val keep = hosts.mapTo(HashSet()) { "${name(it)}.png" }
-        val files = dir.listFiles { f -> f.name.endsWith(".png") && f.name !in keep } ?: return 0
-        return files.count { it.delete() }
+        val files = dir.listFiles { f -> f.name.endsWith(".png") && f.name !in keep }
+        if (files == null) {
+            if (dir.exists()) throw IOException("Cannot list site icons")
+            return 0
+        }
+        val deleted = files.count { it.delete() }
+        if (deleted != files.size) throw IOException("Could not remove all obsolete site icons")
+        return deleted
     }
 }

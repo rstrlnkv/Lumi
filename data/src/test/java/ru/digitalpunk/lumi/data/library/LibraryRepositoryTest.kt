@@ -58,6 +58,7 @@ internal class FakeLibraryDao : LibraryDao {
         val ids = entries.map { it.id }.toSet()
         visits = visits.filterNot { it.id in ids } + entries
     }
+    override suspend fun visitsById(ids: List<Long>) = visits.filter { it.id in ids }
     override suspend fun deleteVisits(ids: List<Long>) { visits = visits.filterNot { it.id in ids } }
     override suspend fun deleteVisitsSince(from: Long) { visits = visits.filterNot { it.visitedAt >= from } }
     override suspend fun deleteAllVisits() { visits = emptyList() }
@@ -65,6 +66,40 @@ internal class FakeLibraryDao : LibraryDao {
 }
 
 class LibraryRepositoryTest {
+    private suspend fun remove(rows: List<HistoryEntity>): suspend () -> Unit {
+        val undo = repo.deleteVisits(rows.map { it.id })
+        return { if (undo != null) repo.restoreVisits(undo) }
+    }
+
+    @Test fun queuedUndoCannotRestoreVisitsClearedAfterAnotherUndo() = runBlocking {
+        repo.recordVisit("https://a.example", clock)
+        repo.recordVisit("https://b.example", clock)
+        val first = remove(dao.visits.take(1))
+        val queued = remove(dao.visits)
+        first()
+        assertTrue(repo.clearHistory(ClearRange.AllTime, ZoneId.of("UTC")))
+        repo.recordVisit("https://new.example", clock)
+        queued()
+        assertEquals(listOf("https://new.example"), dao.visits.map { it.url })
+    }
+
+    @Test fun partialClearInvalidatesOnlyTheCoveredPartOfAnUndo() = runBlocking {
+        repo.recordVisit("https://a.example", clock - 3_600_001)
+        repo.recordVisit("https://a.example", clock - 3_600_000)
+        val undo = remove(dao.visits)
+        assertTrue(repo.clearHistory(ClearRange.LastHour, ZoneId.of("UTC")))
+        undo()
+        assertEquals(listOf(clock - 3_600_001), dao.visits.map { it.visitedAt })
+    }
+
+    @Test fun staleSwipeAfterClearCannotMintAnotherUndo() = runBlocking {
+        repo.recordVisit("https://gone.example", clock)
+        val stale = dao.visits
+        assertTrue(repo.clearHistory(ClearRange.AllTime, ZoneId.of("UTC")))
+        remove(stale)()
+        assertTrue(dao.visits.isEmpty())
+    }
+
     @Test fun clearAndUndoKeepBookmarksSeparateFromVisitCounts() = runBlocking {
         repo.open()
         val url = "https://sample.example/"
@@ -194,9 +229,9 @@ class LibraryRepositoryTest {
         repo.recordVisit("https://a.com/", 10)
         repo.recordVisit("https://a.com/", 20)
         val rows = dao.visits
-        repo.deleteVisits(rows.map { it.id })
+        val undo = assertNotNull(repo.deleteVisits(rows.map { it.id }))
         assertTrue(dao.visits.isEmpty())
-        repo.restoreVisits(rows)
+        repo.restoreVisits(undo)
         assertEquals(rows.toSet(), dao.visits.toSet())
     }
 

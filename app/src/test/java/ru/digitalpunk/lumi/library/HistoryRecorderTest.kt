@@ -18,6 +18,7 @@ import ru.digitalpunk.lumi.data.library.HistoryEntity
 import ru.digitalpunk.lumi.data.library.HistoryHit
 import ru.digitalpunk.lumi.data.library.LibraryDao
 import ru.digitalpunk.lumi.data.library.LibraryRepository
+import ru.digitalpunk.lumi.ui.settings.confirmedDeletion
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.AfterTest
@@ -53,8 +54,9 @@ private class VisitsDao : LibraryDao {
     }
     override fun observeHistory(limit: Int): Flow<List<HistoryEntity>> = MutableStateFlow(visits)
     override suspend fun historyPages(limit: Int) = emptyList<HistoryHit>()
-    override suspend fun insertVisits(entries: List<HistoryEntity>) = error("unused")
-    override suspend fun deleteVisits(ids: List<Long>) = error("unused")
+    override suspend fun insertVisits(entries: List<HistoryEntity>) { visits = visits + entries }
+    override suspend fun visitsById(ids: List<Long>) = visits.filter { it.id in ids }
+    override suspend fun deleteVisits(ids: List<Long>) { visits = visits.filterNot { it.id in ids } }
     override suspend fun deleteVisitsSince(from: Long) { visits = visits.filter { it.visitedAt < from } }
     override suspend fun deleteAllVisits() { visits = emptyList() }
     override suspend fun pruneVisits(cutoff: Long) { prunes++; visits = visits.filterNot { it.visitedAt < cutoff } }
@@ -66,11 +68,58 @@ class HistoryRecorderTest {
     private val job = Job()
     private val failures = mutableListOf<Throwable>()
     private val onFailure = CoroutineExceptionHandler { _, failure -> failures += failure }
+    private val library = LibraryRepository(dao, Dispatchers.Unconfined, now = { clock })
     private val recorder = HistoryRecorder(
-        LibraryRepository(dao, Dispatchers.Unconfined, now = { clock }),
+        library,
         CoroutineScope(Dispatchers.Unconfined + job + onFailure),
         clock = { clock },
     )
+
+    @Test fun consecutiveClearsSeparateVisitsEvenWithAnIdenticalTimestamp() = runBlocking {
+        withTimeout(3_000) {
+            val zone = ZoneId.of("UTC")
+            val gate = CompletableDeferred<Unit>()
+            recorder.start()
+            dao.insertGate = gate
+            recorder.visited("https://first.example/")
+            val first = async(start = CoroutineStart.UNDISPATCHED) { recorder.clearHistory(ClearRange.Today, zone) }
+            recorder.visited("https://between.example/")
+            val second = async(start = CoroutineStart.UNDISPATCHED) {
+                confirmedDeletion({}) { recorder.clearHistory(ClearRange.AllTime, zone) }
+            }
+            recorder.visited("https://after.example/")
+            assertFalse(first.isCompleted)
+            assertFalse(second.isCompleted)
+            gate.complete(Unit)
+            assertTrue(first.await())
+            assertTrue(second.await())
+            assertEquals(listOf("https://after.example/"), dao.visits.map { it.url })
+        }
+    }
+
+    @Test fun libraryAndSettingsClearsRejectQueuedUndoButAllowANewRemoval() = runBlocking {
+        val zone = ZoneId.of("UTC")
+        recorder.start()
+        for (settings in listOf(false, true)) {
+            recorder.visited("https://early.example/")
+            recorder.visited("https://late.example/")
+            val early = requireNotNull(library.deleteVisits(listOf(dao.visits.first().id)))
+            val late = requireNotNull(library.deleteVisits(listOf(dao.visits.single().id)))
+            library.restoreVisits(early)
+            if (settings) {
+                assertTrue(confirmedDeletion({}) { recorder.clearHistory(ClearRange.AllTime, zone) })
+            } else {
+                assertTrue(recorder.clearHistory(ClearRange.LastHour, zone))
+            }
+            library.restoreVisits(late)
+            assertTrue(dao.visits.isEmpty())
+        }
+        recorder.visited("https://fresh.example/")
+        val fresh = requireNotNull(library.deleteVisits(listOf(dao.visits.single().id)))
+        library.restoreVisits(fresh)
+        library.restoreVisits(fresh)
+        assertEquals(listOf("https://fresh.example/"), dao.visits.map { it.url })
+    }
 
     @AfterTest fun noUnhandledRecorderFailures() {
         job.cancel()

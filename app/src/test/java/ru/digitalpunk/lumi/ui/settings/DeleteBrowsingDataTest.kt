@@ -3,11 +3,34 @@ package ru.digitalpunk.lumi.ui.settings
 import ru.digitalpunk.lumi.data.ClearItem
 import ru.digitalpunk.lumi.data.DEFAULT_CLEAR_CHOICE
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DeleteBrowsingDataTest {
+    @Test fun aFailedPreferenceWriteDoesNotAbortAnAcceptedClear() = runBlocking {
+        var cleared = false
+        assertTrue(confirmedDeletion({ throw IOException("preference failure") }) { cleared = true; true })
+        assertTrue(cleared)
+    }
+
+    @Test fun leavingTheScreenDuringAnAcceptedDeleteDoesNotCancelIt() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        var cleared = false
+        val caller = launch(start = CoroutineStart.UNDISPATCHED) {
+            confirmedDeletion({}) { release.await(); cleared = true; true }
+        }
+        caller.cancel()
+        release.complete(Unit)
+        caller.join()
+        assertTrue(cleared)
+    }
+
     private val source = File("src/main/java/ru/digitalpunk/lumi/ui/settings/DeleteBrowsingData.kt").readText()
 
     @Test fun `delete is disabled with no box`() {

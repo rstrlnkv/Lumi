@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.R
 import ru.digitalpunk.lumi.data.ClearItem
@@ -81,9 +82,10 @@ fun PrivacySettings(
         val resources = LocalResources.current
         DeleteDataSheet(settings, onDismiss = { sheetOpen = false }) { choice ->
             sheetOpen = false
-            scope.launch {
-                settings.setClearDataChoice(choice)
-                val done = deleteBrowsingData(choice, engine, historyRecorder, ZoneId.systemDefault())
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                val done = confirmedDeletion({ settings.setClearDataChoice(choice) }) {
+                    deleteBrowsingData(choice, engine, historyRecorder, ZoneId.systemDefault())
+                }
                 snackbar.showSnackbar(resources.getString(if (done) R.string.snackbar_data_deleted else R.string.snackbar_data_delete_failed))
             }
         }

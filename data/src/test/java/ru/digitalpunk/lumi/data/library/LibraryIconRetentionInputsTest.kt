@@ -12,6 +12,16 @@ import kotlin.test.assertNotNull
 
 /** Inputs nobody fed the icon retention in [LibraryRepository]. */
 class LibraryIconRetentionInputsTest {
+    @Test fun failedIconRemovalReportsFailureAndCannotResurrectClearedRows() = runBlocking {
+        repo.recordVisit("https://a.example", 10)
+        repo.recordVisit("https://b.example", 20)
+        val undo = assertNotNull(repo.deleteVisits(listOf(dao.visits.first().id)))
+        icons.failure = IllegalStateException("synthetic cleanup failure")
+        assertFalse(repo.clearHistory(ClearRange.AllTime, ZoneId.of("UTC")))
+        repo.restoreVisits(undo)
+        assertEquals(emptyList(), dao.visits)
+    }
+
     private class Recorder(var failure: RuntimeException? = null) : IconRetention {
         val calls = mutableListOf<String>()
         override fun forget(hosts: Set<String>) { calls += "forget ${hosts.sorted()}"; failure?.let { throw it } }

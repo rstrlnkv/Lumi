@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.data.icons.LetterColours
@@ -365,7 +366,7 @@ fun LibraryScreen(
             onClear = { range ->
                 clearing = false
                 snackbar.currentSnackbarData?.dismiss()
-                scope.launch {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     val done = historyRecorder.clearHistory(range, ZoneId.systemDefault())
                     snackbar.showSnackbar(LumiSnackbarVisuals(if (done) cleared else failed))
                 }
@@ -518,10 +519,11 @@ private fun HistoryList(
             stickyHeader(key = day.date.toString()) { DayHeader(day.date, today) }
             items(day.rows, key = { it.ids.first() }) { row ->
                 val remove = {
-                    val rows = all.filter { it.id in row.ids }
                     scope.launch {
-                        library.deleteVisits(row.ids)
-                        if (snackbar.showSnackbar(LumiSnackbarVisuals(removed, undo)) == SnackbarResult.ActionPerformed) library.restoreVisits(rows)
+                        val removal = library.deleteVisits(row.ids) ?: return@launch
+                        if (snackbar.showSnackbar(LumiSnackbarVisuals(removed, undo)) == SnackbarResult.ActionPerformed) {
+                            library.restoreVisits(removal)
+                        }
                     }
                     Unit
                 }
