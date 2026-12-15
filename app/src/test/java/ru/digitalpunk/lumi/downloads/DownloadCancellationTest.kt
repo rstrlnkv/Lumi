@@ -1,6 +1,8 @@
 package ru.digitalpunk.lumi.downloads
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -17,6 +19,62 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class DownloadCancellationTest {
+    @Test fun overlappingRetriesHaveOneOwnerDuringRegistrationTransferAndFinalization() = runBlocking {
+        val owners = mutableMapOf<Long, Job>()
+        val registration = CompletableDeferred<Unit>()
+        val transfer = CompletableDeferred<Unit>()
+        val finishing = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val finalizing = CompletableDeferred<Unit>()
+        var registrations = 0
+        var fetches = 0
+        fun retry() = launch(start = CoroutineStart.UNDISPATCHED) {
+            owners.runDownload(7, { registrations++; registration.await() }) {
+                fetches++
+                started.complete(Unit)
+                transfer.await()
+                withContext(NonCancellable) {
+                    finalizing.complete(Unit)
+                    finishing.await()
+                }
+            }
+        }
+        val first = retry()
+        retry()
+        retry()
+        assertEquals(1, registrations)
+        assertEquals(first, owners[7])
+        registration.complete(Unit)
+        started.await()
+        retry()
+        owners.runDownload(8, {}, { assertEquals(2, owners.size) })
+        transfer.complete(Unit)
+        finalizing.await()
+        retry()
+        finishing.complete(Unit)
+        first.join()
+        assertEquals(1, fetches)
+        assertEquals(0, owners.size)
+        retry().join()
+        assertEquals(2, fetches)
+    }
+
+    @Test fun interruptedRegistrationAndFailedTransferReleaseRetryOwnership() = runBlocking {
+        val owners = mutableMapOf<Long, Job>()
+        val owner = launch(start = CoroutineStart.UNDISPATCHED) {
+            owners.runDownload(9, { awaitCancellation() }) { error("must not fetch") }
+        }
+        assertEquals(owner, owners[9])
+        owners.getValue(9).cancelAndJoin()
+        assertEquals(0, owners.size)
+        assertFailsWith<IOException> { owners.runDownload(9, { throw IOException() }) {} }
+        assertFailsWith<IOException> { owners.runDownload(9, {}) { throw IOException() } }
+        var restarts = 0
+        owners.runDownload(9, {}) { restarts++ }
+        assertEquals(1, restarts)
+        assertEquals(0, owners.size)
+    }
+
     @Test fun cancellationReturnsFromFileCleanupToPersistTheTerminalState() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val events = mutableListOf<String>()

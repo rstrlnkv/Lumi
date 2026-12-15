@@ -156,9 +156,11 @@ class DownloadManager(
         val item = items.value.firstOrNull { it.id == id } ?: return
         if (!canAccess(item) || item.state.isActive || !canRetry(item)) return
         val again = item.copy(state = DownloadState.Running, doneBytes = 0, uri = null)
-        scope.launch {
-            write(again)
-            run(again) { engine.fetchForDownload(again.url, again.isPrivate) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            run(again, prepare = { write(again) }) {
+                currentCoroutineContext().ensureActive()
+                engine.fetchForDownload(again.url, again.isPrivate)
+            }
         }
     }
 
@@ -229,10 +231,20 @@ class DownloadManager(
         if (item.isPrivate) privates.update(item) else runCatching { repository.update(item) }.onFailure { Log.w(TAG, "Saving a download entry failed", it) }
     }
 
-    private suspend fun run(entry: DownloadItem, source: suspend () -> DownloadOffer) {
-        jobs[entry.id] = currentCoroutineContext().job
-        mutableActive.value = jobs.size
-        if (jobs.size == 1) ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+    private suspend fun run(entry: DownloadItem, prepare: suspend () -> Unit = {}, source: suspend () -> DownloadOffer) {
+        try {
+            jobs.runDownload(entry.id, prepare = {
+                mutableActive.value = jobs.size
+                if (jobs.size == 1) ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+                prepare()
+            }) { transfer(entry, source) }
+        } finally {
+            if (entry.id !in jobs) interrupted.remove(entry.id)
+            mutableActive.value = jobs.size
+        }
+    }
+
+    private suspend fun transfer(entry: DownloadItem, source: suspend () -> DownloadOffer) {
         mutableEvents.tryEmit(DownloadEvent.Started(entry))
         notifier.progress(entry)
         var item = entry
@@ -284,8 +296,6 @@ class DownloadManager(
             item.copy(state = if (cancelled) DownloadState.Cancelled else DownloadState.Failed, uri = null)
         } finally {
             streams.remove(entry.id)
-            jobs.remove(entry.id)
-            mutableActive.value = jobs.size
         }
         withContext(NonCancellable) { finish(end) }
     }
@@ -342,4 +352,20 @@ internal suspend fun <T> withDownloadOutput(
 ): T = output.use {
     record()
     copy(it)
+}
+
+/** Main thread only. Reserve the ID before any suspension and keep it through the terminal write. */
+internal suspend fun MutableMap<Long, Job>.runDownload(
+    id: Long,
+    prepare: suspend () -> Unit,
+    transfer: suspend () -> Unit,
+) {
+    if (id in this) return
+    this[id] = currentCoroutineContext().job
+    try {
+        prepare()
+        transfer()
+    } finally {
+        remove(id)
+    }
 }
