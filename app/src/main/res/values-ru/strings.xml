@@ -439,6 +439,7 @@
     <string name="update_apk_ready">APK проверен · %1$s</string>
     <string name="update_apk_saved">Чтобы установить APK через Android, откройте «Загрузки».</string>
     <string name="update_apk_failed">Не удалось проверить или сохранить APK. Проверьте обновления ещё раз.</string>
+    <string name="update_apk_check_downloads">Сохранение прервано. В «Загрузках» мог остаться APK. Проверьте обновления перед установкой.</string>
     <string name="update_apk_save">Сохранить APK в «Загрузки»</string>
     <string name="update_apk_manual">Если потребуется, APK загрузится по текущей сети, даже если она лимитная.</string>
 </resources>

@@ -414,6 +414,7 @@
     <string name="update_apk_ready">Verified APK ready · %1$s</string>
     <string name="update_apk_saved">Open Downloads to install the APK in Android.</string>
     <string name="update_apk_failed">Could not verify or save the APK. Check for updates again.</string>
+    <string name="update_apk_check_downloads">The save was interrupted. An APK may still be in Downloads. Check for updates before installing.</string>
     <string name="update_apk_save">Save APK to Downloads</string>
     <string name="update_apk_manual">If needed, the APK will download using the current network, even if metered.</string>
 </resources>

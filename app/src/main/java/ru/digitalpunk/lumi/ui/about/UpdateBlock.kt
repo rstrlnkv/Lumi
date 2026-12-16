@@ -93,6 +93,7 @@ internal fun UpdateBlock(onOpenUrl: (String) -> Unit) {
             Stage.READY -> stringResource(R.string.update_apk_ready, delivery.apk?.filename.orEmpty())
             Stage.SAVED -> stringResource(R.string.update_apk_saved)
             Stage.FAILED -> stringResource(R.string.update_apk_failed)
+            Stage.CHECK_DOWNLOADS -> stringResource(R.string.update_apk_check_downloads)
         }
         if (progress != null) ListItem(headlineContent = { Text(progress) })
         if (delivery.stage == Stage.COPYING || delivery.stage == Stage.WAITING) {
