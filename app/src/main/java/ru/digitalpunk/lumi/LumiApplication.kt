@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import io.github.rstrlnkv.updater.AndroidApkCache
 import kotlinx.coroutines.launch
 import ru.digitalpunk.lumi.data.ThemeChoice
 import ru.digitalpunk.lumi.engine.PageTheme
@@ -126,6 +127,7 @@ class LumiApplication : Application() {
     fun followUpdateSwitch() {
         if (followingUpdateSwitch) return
         followingUpdateSwitch = true
+        appScope.launch { AndroidApkCache.recoverExports(this@LumiApplication) }
         appScope.launch(Dispatchers.Default) {
             settings.initializeUpdateChannel(installedChannel.name)
             combine(settings.updatesOn, settings.updateChannel) { on, stored ->
