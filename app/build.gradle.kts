@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
-// CoreModules Updater Android 0.4.0. Pin the source for offline and standalone builds.
-val updaterPin = "0ac8f42512c83fd4229f92f6b930c081f85573db1824e4f2fca92acab76ffc2f"
+// CoreModules Updater Android 0.4.1. Pin the source for offline and standalone builds.
+val updaterPin = "bed854cc0e6bab4b408be86fc3d79e141af643825a09989b91846da0b034bdcc"
 val updaterSource = listOf("AndroidUpdatePolicy.kt", "AndroidApkCache.kt", "InstalledCandidate.kt", "AndroidCandidate.kt").joinToString("") { source ->
     providers.fileContents(layout.projectDirectory.file("src/main/java/io/github/rstrlnkv/updater/$source")).asText.get()
 }
