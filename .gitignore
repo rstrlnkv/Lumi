@@ -1,4 +1,5 @@
 # Local agent material must not enter the product repository
+/.local/
 CLAUDE.md
 CLAUDE.local.md
 AGENTS.md
