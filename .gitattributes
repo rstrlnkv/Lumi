@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+*.jar -text !eol
+*.png -text !eol
+/gradlew.bat -text !eol
